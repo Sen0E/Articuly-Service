@@ -67,3 +67,11 @@ def get_jwt_secret() -> str:
     if not secret:
         raise RuntimeError("JWT_SECRET_KEY is not set")
     return secret
+
+FISH_API_KEY = os.environ.get("FISH_API_KEY", "")
+FISH_API_BASE_URL = os.environ.get("FISH_API_BASE_URL", "https://api.fish.audio")
+FISH_TTS_MODEL = os.environ.get("FISH_TTS_MODEL", "s3-pro-free")
+FISH_REFERENCE_ID = os.environ.get(
+    "FISH_REFERENCE_ID", "933563129e564b19a115bedd57b7406a"
+)
+FISH_TIMEOUT_SECONDS = float(os.environ.get("FISH_TIMEOUT_SECONDS", "60"))

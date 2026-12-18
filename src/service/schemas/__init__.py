@@ -22,6 +22,7 @@ from .sentence import (
     SentenceGenerateResponse,
     SentenceOut,
 )
+from .tts import TtsRequest
 
 __all__ = [
     "CorrectionItem",
@@ -38,6 +39,7 @@ __all__ = [
     "SpeechFeedbackResponse",
     "TextMode",
     "TokenResponse",
+    "TtsRequest",
     "UserOut",
     "VoiceFormat",
 ]
