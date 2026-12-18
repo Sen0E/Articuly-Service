@@ -34,8 +34,24 @@ class SentenceGenerateRequest(BaseModel):
 
 
 class SentenceOut(BaseModel):
-    sentence: str = Field(description="英文句子")
-    translation: str = Field(description="中文翻译")
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "sentence": "[excited] I <fast>finally passed</fast> my driving test [break] <stress>this morning</stress>!",
+                    "translation": "我今天上午终于通过了驾驶考试！",
+                }
+            ]
+        }
+    )
+
+    sentence: str = Field(
+        description=(
+            "英文句子，包含 Fish Audio S3 Pro 语音标注；标注可出现在句首或句子内部任意位置，"
+            "如 [happy]、[break]、<fast>...</fast>、<stress>...</stress> 等，可直接传给 /tts 接口"
+        )
+    )
+    translation: str = Field(description="中文翻译（不含语音标注）")
 
 
 class SentenceGenerateResponse(BaseModel):

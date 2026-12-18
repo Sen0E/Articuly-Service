@@ -1,8 +1,8 @@
 import hashlib
 import json
 import logging
-import math
 import random
+import re
 import secrets
 from typing import Any
 
@@ -63,6 +63,10 @@ _ANCHOR_WORDS = [
 
 _MAX_ATTEMPTS = 3
 
+_SCOPED_TAGS = ("whisper", "emphasis", "soft", "fast", "slow", "stress", "forceful")
+_SCOPED_TAG_RE = re.compile(r"<\/?(?:" + "|".join(_SCOPED_TAGS) + r")>", re.IGNORECASE)
+_BRACKET_MARKER_RE = re.compile(r"\[[^\[\]]+\]")
+
 
 class _Candidate(BaseModel):
     sentence: str = Field(min_length=1)
@@ -78,8 +82,42 @@ def _collapse_whitespace(text: str) -> str:
     return " ".join(text.strip().split())
 
 
+def _strip_tts_markup(text: str) -> str:
+    text = _SCOPED_TAG_RE.sub("", text)
+    text = _BRACKET_MARKER_RE.sub("", text)
+    return _collapse_whitespace(text)
+
+
 def _normalize(text: str) -> str:
-    return _collapse_whitespace(text).lower()
+    return _strip_tts_markup(text).lower()
+
+
+def _has_tts_markup(text: str) -> bool:
+    return bool(
+        _BRACKET_MARKER_RE.search(text) or _SCOPED_TAG_RE.search(text)
+    )
+
+
+def _has_internal_tts_markup(text: str) -> bool:
+    remaining = text.lstrip()
+    while True:
+        match = re.match(r"\s*\[[^\[\]]+\]", remaining)
+        if not match:
+            break
+        remaining = remaining[match.end():]
+    return bool(
+        _BRACKET_MARKER_RE.search(remaining)
+        or _SCOPED_TAG_RE.search(remaining)
+    )
+
+
+def _scoped_tags_balanced(text: str) -> bool:
+    for tag in _SCOPED_TAGS:
+        opening = len(re.findall(rf"<{tag}>", text, flags=re.IGNORECASE))
+        closing = len(re.findall(rf"</{tag}>", text, flags=re.IGNORECASE))
+        if opening != closing:
+            return False
+    return True
 
 
 def _hash_sentence(text: str) -> bytes:
@@ -139,8 +177,15 @@ def _build_messages(
 3. 禁止使用以下高频模板："I would like to..."、"Could you please..."、"It is important to..."、"There are many..."。
 4. 每个句子的长度、句式和场景细节应明显不同，不能只是替换同义词。
 5. 英文句子必须自然、语法正确，严格符合给定主题和难度。
-6. 为每个候选给出你估计它被生成的概率 probability（0-1）。
-7. 为每个候选提供准确自然的中文翻译。
+6. 每个英文句子必须直接包含 Fish Audio S3 Pro 语音标注（稍后直接用于 TTS），标注可以出现在句子内部任意位置，不要只在句首放一个情绪标记：
+   - 方括号方向标记（可放在句子任意位置，按需描述情绪、语气、停顿等）：如 [happy]、[excited]、[calm]、[curious]、[confident]、[surprised]、[sad]、[worried]、[grateful]、[whispering]、[soft tone]、[in a hurry tone]、[laughing]、[emphasis] 等，也支持自然语言描述如 [slightly sad]；
+   - 停顿可在词语或意群之间使用 [break]（短停顿）或 [long-break]（长停顿）；
+   - 成对作用域标签（只改变被包裹词句的读法）：<whisper>...</whisper>、<emphasis>...</emphasis>、<soft>...</soft>、<fast>...</fast>、<slow>...</slow>、<stress>...</stress>、<forceful>...</forceful>；可用这些标签标注语速快慢、重音和局部语气；
+   - 每个句子至少包含 2 处标注，且至少有 1 处位于非句首的句子内部；必须包含至少一种语速、停顿或重音变化标注；
+   - 所有配对标签必须成对闭合，标注数量 2-4 个为宜，不要堆叠，不能破坏英文句子的语法正确性和自然度；
+   - 示例："[curious] Does your school library <emphasis>open</emphasis> before <stress>eight</stress> [break] in the morning?"、"[calm] We <slow>do not have art lessons</slow> [break] on Friday afternoon."、"[excited] I <fast>finished my homework</fast> [break] <stress>before</stress> dinner."
+7. 为每个候选给出你估计它被生成的概率 probability（0-1）。
+8. translation 字段填写不带标注的中文翻译，不要把 [happy]、[break]、<stress> 等标注写进 translation。
 
 随机联想锚点（仅用于启发构思，不要把锚点词直接写进句子）：{", ".join(anchors)}
 已有句子（不要重复或高度相似）：{existing_json}
@@ -182,6 +227,12 @@ def _parse_candidates(content: str) -> list[dict[str, Any]]:
         sentence = _collapse_whitespace(candidate.sentence)
         translation = candidate.translation.strip()
         if not sentence or not translation:
+            continue
+        if (
+            not _has_tts_markup(sentence)
+            or not _has_internal_tts_markup(sentence)
+            or not _scoped_tags_balanced(sentence)
+        ):
             continue
         sentence_hash = _hash_sentence(sentence)
         if sentence_hash in seen_hashes:

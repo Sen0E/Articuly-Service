@@ -17,7 +17,11 @@ class TtsRequest(BaseModel):
         }
     )
 
-    text: str = Field(min_length=1, max_length=5000, description="要合成语音的文本")
+    text: str = Field(
+        min_length=1,
+        max_length=5000,
+        description="要合成语音的文本，支持 Fish Audio S3 Pro 标注（如 [happy]）",
+    )
     reference_id: str | None = Field(
         default=None,
         description="Fish Audio 音色模型 ID，不传则使用服务端默认音色",
