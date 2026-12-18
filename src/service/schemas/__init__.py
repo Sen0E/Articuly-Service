@@ -17,6 +17,19 @@ from .feedback import (
     SpeechFeedbackRequest,
     SpeechFeedbackResponse,
 )
+from .conversation import (
+    ChatReplyResponse,
+    ConversationCreateRequest,
+    ConversationCreatedResponse,
+    ConversationDetailResponse,
+    ConversationInfo,
+    ConversationListResponse,
+    ConversationMessageCreateRequest,
+    ConversationMessageOut,
+    ScenarioListResponse,
+    ScenarioOut,
+    TaskStatusOut,
+)
 from .sentence import (
     RetrievedSentenceOut,
     SentenceDifficulty,
@@ -29,6 +42,14 @@ from .sentence import (
 from .tts import TtsRequest
 
 __all__ = [
+    "ChatReplyResponse",
+    "ConversationCreateRequest",
+    "ConversationCreatedResponse",
+    "ConversationDetailResponse",
+    "ConversationInfo",
+    "ConversationListResponse",
+    "ConversationMessageCreateRequest",
+    "ConversationMessageOut",
     "CorrectionItem",
     "EvaluationMode",
     "LoginRequest",
@@ -41,8 +62,11 @@ __all__ = [
     "SentenceGenerateResponse",
     "SentenceOut",
     "SentenceRetrieveRequest",
+    "ScenarioListResponse",
+    "ScenarioOut",
     "SentenceRetrieveResponse",
     "SpeechEvaluationResponse",
+    "TaskStatusOut",
     "SpeechFeedbackRequest",
     "SpeechFeedbackResponse",
     "TextMode",

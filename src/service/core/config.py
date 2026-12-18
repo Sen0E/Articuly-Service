@@ -75,3 +75,19 @@ FISH_REFERENCE_ID = os.environ.get(
     "FISH_REFERENCE_ID", "933563129e564b19a115bedd57b7406a"
 )
 FISH_TIMEOUT_SECONDS = float(os.environ.get("FISH_TIMEOUT_SECONDS", "60"))
+
+LLM_CHAT_TEMPERATURE = float(os.environ.get("LLM_CHAT_TEMPERATURE", "0.7"))
+LLM_CHAT_MAX_TOKENS = int(os.environ.get("LLM_CHAT_MAX_TOKENS", "512"))
+LLM_CHAT_TIMEOUT_SECONDS = float(os.environ.get("LLM_CHAT_TIMEOUT_SECONDS", "60"))
+LLM_CHAT_MAX_CONTEXT_MESSAGES = int(
+    os.environ.get("LLM_CHAT_MAX_CONTEXT_MESSAGES", "40")
+)
+CONVERSATION_TTL_HOURS = float(os.environ.get("CONVERSATION_TTL_HOURS", "24"))
+
+REDIS_HOST = os.environ.get("REDIS_HOST", "8.137.71.244")
+REDIS_PORT = int(os.environ.get("REDIS_PORT", "6379"))
+REDIS_DB = int(os.environ.get("REDIS_DB", "0"))
+REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
+REDIS_SOCKET_TIMEOUT_SECONDS = float(
+    os.environ.get("REDIS_SOCKET_TIMEOUT_SECONDS", "5")
+)

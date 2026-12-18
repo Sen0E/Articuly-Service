@@ -5,7 +5,17 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import db
-from .api.routes import auth, feedback, health, sentences, speech, tts, users
+from .core.redis import close_redis
+from .api.routes import (
+    auth,
+    conversation,
+    feedback,
+    health,
+    sentences,
+    speech,
+    tts,
+    users,
+)
 from .services.errors import ServiceError
 
 logger = logging.getLogger(__name__)
@@ -17,6 +27,7 @@ tags_metadata = [
     {"name": "speech", "description": "语音评测与大模型点评建议（需要 JWT 鉴权）"},
     {"name": "sentences", "description": "英语学习句子生成（需要 JWT 鉴权）"},
     {"name": "tts", "description": "文字转语音（需要 JWT 鉴权）"},
+    {"name": "conversations", "description": "场景自由对话（需要 JWT 鉴权）"},
 ]
 
 
@@ -26,7 +37,10 @@ async def lifespan(app: FastAPI):
         db.init_db()
     except Exception:
         logger.exception("Database initialization failed")
-    yield
+    try:
+        yield
+    finally:
+        await close_redis()
 
 
 app = FastAPI(
@@ -47,6 +61,7 @@ app.include_router(speech.router)
 app.include_router(feedback.router)
 app.include_router(sentences.router)
 app.include_router(tts.router)
+app.include_router(conversation.router)
 
 
 @app.exception_handler(ServiceError)

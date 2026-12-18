@@ -1,0 +1,128 @@
+SCENARIOS = [
+    {
+        "id": "airport_checkin",
+        "title": "Airport Check-in",
+        "background": "你正在机场准备飞往东京，来到 Sky Airlines 的值机柜台办理手续。",
+        "ai_role": "Airline check-in agent",
+        "user_role": "Passenger",
+        "task": "在值机柜台完成值机，确认行李托运和登机口信息。",
+        "requirements": [
+            "说明目的地或航班信息",
+            "出示护照和机票",
+            "确认是否需要托运行李",
+            "确认登机口或座位信息",
+        ],
+        "opening_message": "Good morning! Welcome to Sky Airlines. May I see your passport and ticket, please?",
+    },
+    {
+        "id": "restaurant_order",
+        "title": "Restaurant Order",
+        "background": "你晚上来到一家餐厅，准备点一份主菜和一杯饮料。",
+        "ai_role": "Restaurant waiter",
+        "user_role": "Customer",
+        "task": "向服务员完成点餐，并确认菜品、饮料和订单细节。",
+        "requirements": [
+            "说出至少一种主菜",
+            "说出至少一种饮料",
+            "询问或确认价格或订单细节",
+            "确认点餐完成",
+        ],
+        "opening_message": "Good evening! Welcome to our restaurant. Are you ready to order?",
+    },
+    {
+        "id": "hotel_checkin",
+        "title": "Hotel Check-in",
+        "background": "你带着行李来到 Harbor Hotel 前台办理入住。",
+        "ai_role": "Hotel receptionist",
+        "user_role": "Guest",
+        "task": "完成酒店入住登记，并确认房间和早餐信息。",
+        "requirements": [
+            "提供预订姓名或预订信息",
+            "确认入住晚数或身份信息",
+            "确认房间类型或房间号",
+            "询问或确认早餐时间",
+        ],
+        "opening_message": "Welcome to Harbor Hotel! Do you have a reservation with us?",
+    },
+    {
+        "id": "job_interview",
+        "title": "Job Interview",
+        "background": "你正在参加一场英文求职面试，面试官会了解你的经历和能力。",
+        "ai_role": "Job interviewer",
+        "user_role": "Job applicant",
+        "task": "完成自我介绍，并回答面试官的问题，展示你的经历和求职意向。",
+        "requirements": [
+            "完成自我介绍",
+            "说明至少一段经历或技能",
+            "回答至少一个面试问题",
+            "说明求职意向或向面试官提问",
+        ],
+        "opening_message": "Thanks for coming in today. Could you briefly introduce yourself?",
+    },
+    {
+        "id": "shopping",
+        "title": "Shopping",
+        "background": "你想在服装店买一件合适的衣服，店员会为你提供帮助。",
+        "ai_role": "Shop assistant",
+        "user_role": "Customer",
+        "task": "向店员说明需求，确认尺码和价格，并完成购买决定。",
+        "requirements": [
+            "说明想买的商品",
+            "询问或确认尺码或颜色",
+            "询问或确认价格",
+            "确认购买或付款方式",
+        ],
+        "opening_message": "Hi there! Can I help you find something today?",
+    },
+    {
+        "id": "asking_directions",
+        "title": "Asking for Directions",
+        "background": "你在陌生城市想找到中央车站，向路边一位当地居民问路。",
+        "ai_role": "Local resident",
+        "user_role": "Tourist",
+        "task": "向当地人问清前往中央车站的路线和所需时间。",
+        "requirements": [
+            "说明目的地",
+            "询问路线或方向",
+            "确认交通方式或步行时间",
+            "复述或确认路线信息",
+        ],
+        "opening_message": "Hello! You look a little lost. Are you trying to find somewhere?",
+    },
+    {
+        "id": "doctor_visit",
+        "title": "Doctor Visit",
+        "background": "你感到身体不适，来到诊所向医生描述症状。",
+        "ai_role": "Doctor",
+        "user_role": "Patient",
+        "task": "向医生描述症状，并确认治疗或用药建议。",
+        "requirements": [
+            "描述至少一种症状",
+            "说明持续时间或严重程度",
+            "回答医生的问题",
+            "确认用药或复诊建议",
+        ],
+        "opening_message": "Good morning. What brings you in today? How are you feeling?",
+    },
+    {
+        "id": "campus_life",
+        "title": "Campus Life",
+        "background": "你是刚入学的新生，在校园里遇到一位同学。",
+        "ai_role": "Classmate",
+        "user_role": "New student",
+        "task": "向同学了解课程和校园活动，并约定一起参加一项活动。",
+        "requirements": [
+            "介绍自己的专业或年级",
+            "询问课程、社团或活动信息",
+            "表达参加活动的兴趣",
+            "约定时间或活动",
+        ],
+        "opening_message": "Hey! You're new here, right? How do you like the campus so far?",
+    },
+]
+
+SCENARIOS_BY_ID = {scenario["id"]: scenario for scenario in SCENARIOS}
+
+
+def get_scenario(scenario_id: str) -> dict | None:
+    return SCENARIOS_BY_ID.get(scenario_id)
