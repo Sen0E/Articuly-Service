@@ -716,6 +716,71 @@ curl -X POST "$BASE/sentences/generate" \
 
 ---
 
+## 10. 文字转语音
+
+使用 Fish Audio 将文本转换为语音。两个接口都需要 JWT 鉴权，模型由服务端环境变量 `FISH_TTS_MODEL` 配置（默认 `s3-pro-free`）。
+
+### 10.1 非流式合成
+
+`POST /tts`
+
+请求体：
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| text | string | 是 | 要合成语音的文本，1-5000 字符 |
+| reference_id | string | 否 | 音色模型 ID，不传使用服务端默认音色 |
+| format | string | 否 | 输出格式：`mp3`（默认）、`wav`、`pcm`、`opus` |
+| speed | float | 否 | 语速倍率 0.5-2.0，默认 1.0 |
+| volume | float | 否 | 音量调整（dB），默认 0 |
+
+请求示例：
+
+```bash
+curl -X POST "$BASE/tts" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"Hello! Welcome to Fish Audio.","format":"mp3"}' \
+  --output speech.mp3
+```
+
+响应 `200`：对应格式的音频二进制数据，`Content-Type` 为 `audio/mpeg`（mp3）、`audio/wav`、`audio/pcm` 或 `audio/opus`。
+
+### 10.2 流式合成
+
+`POST /tts/stream`
+
+请求体与 `POST /tts` 相同，服务端将 Fish Audio 返回的音频分块直接转发，使用 `Transfer-Encoding: chunked` 流式返回，适合边生成边播放。
+
+```bash
+curl -N -X POST "$BASE/tts/stream" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"Hello! Welcome to Fish Audio.","format":"mp3"}' \
+  --output speech.mp3
+```
+
+错误：
+
+| 状态码 | 说明 |
+|---|---|
+| 401 | 未提供 token 或 access_token 无效/已过期 |
+| 422 | 请求参数校验失败 |
+| 502 | Fish Audio 服务调用失败（返回上游错误信息） |
+| 503 | 文字转语音服务未配置 |
+
+服务端环境变量：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| FISH_API_KEY | 空 | Fish Audio API Key |
+| FISH_API_BASE_URL | `https://api.fish.audio` | Fish Audio API 地址 |
+| FISH_TTS_MODEL | `s3-pro-free` | TTS 模型 |
+| FISH_REFERENCE_ID | `933563129e564b19a115bedd57b7406a` | 默认参考音色 ID |
+| FISH_TIMEOUT_SECONDS | `60` | Fish Audio 请求超时（秒） |
+
+---
+
 ## 典型调用流程
 
 ```bash

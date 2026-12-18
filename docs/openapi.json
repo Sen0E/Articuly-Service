@@ -483,6 +483,102 @@
           }
         ]
       }
+    },
+    "/tts": {
+      "post": {
+        "tags": [
+          "tts"
+        ],
+        "summary": "文字转语音",
+        "description": "调用 Fish Audio（模型由服务端配置，默认 s3-pro-free）将文本合成为音频，直接返回音频二进制数据。需要登录后的 access_token。",
+        "operationId": "synthesize_tts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TtsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "音频二进制数据",
+            "content": {
+              "audio/mpeg": {},
+              "audio/wav": {},
+              "audio/pcm": {},
+              "audio/opus": {}
+            }
+          },
+          "401": {
+            "description": "未提供 token 或 access_token 无效/已过期"
+          },
+          "422": {
+            "description": "请求参数校验失败"
+          },
+          "502": {
+            "description": "Fish Audio 服务调用失败"
+          },
+          "503": {
+            "description": "文字转语音服务未配置"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/tts/stream": {
+      "post": {
+        "tags": [
+          "tts"
+        ],
+        "summary": "文字转语音（流式）",
+        "description": "与 POST /tts 请求体相同，以分块流式方式返回音频二进制数据。需要登录后的 access_token。",
+        "operationId": "stream_synthesize_tts_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TtsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "音频二进制数据",
+            "content": {
+              "audio/mpeg": {},
+              "audio/wav": {},
+              "audio/pcm": {},
+              "audio/opus": {}
+            }
+          },
+          "401": {
+            "description": "未提供 token 或 access_token 无效/已过期"
+          },
+          "422": {
+            "description": "请求参数校验失败"
+          },
+          "502": {
+            "description": "Fish Audio 服务调用失败"
+          },
+          "503": {
+            "description": "文字转语音服务未配置"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1177,6 +1273,68 @@
         "type": "object",
         "title": "ToneResult"
       },
+      "TtsRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 1,
+            "title": "Text",
+            "description": "要合成语音的文本"
+          },
+          "reference_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Id",
+            "description": "Fish Audio 音色模型 ID，不传则使用服务端默认音色"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "mp3",
+              "wav",
+              "pcm",
+              "opus"
+            ],
+            "title": "Format",
+            "description": "输出音频格式：mp3/wav/pcm/opus",
+            "default": "mp3"
+          },
+          "speed": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": 0.5,
+            "title": "Speed",
+            "description": "语速倍率，0.5-2.0，1.0 为正常语速",
+            "default": 1.0
+          },
+          "volume": {
+            "type": "number",
+            "title": "Volume",
+            "description": "音量调整（dB），0 表示不调整，正值增大、负值减小",
+            "default": 0.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "TtsRequest",
+        "examples": [
+          {
+            "format": "mp3",
+            "speed": 1.0,
+            "text": "Hello! Welcome to Fish Audio.",
+            "volume": 0
+          }
+        ]
+      },
       "UserOut": {
         "properties": {
           "id": {
@@ -1363,6 +1521,10 @@
     {
       "name": "sentences",
       "description": "英语学习句子生成（需要 JWT 鉴权）"
+    },
+    {
+      "name": "tts",
+      "description": "文字转语音（需要 JWT 鉴权）"
     }
   ]
 }
