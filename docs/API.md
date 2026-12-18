@@ -36,17 +36,17 @@
 
 字段校验失败（HTTP 422）时 `detail` 为错误详情数组。
 
-| 状态码 | 含义 |
-|---|---|
-| 200 | 请求成功 |
-| 201 | 创建成功 |
-| 202 | 已接受（验证码已发送） |
-| 400 | 验证码错误或已过期 |
-| 401 | 未认证或 token 无效/过期 |
-| 409 | 邮箱已注册 |
-| 422 | 请求参数校验失败 |
-| 429 | 请求过于频繁 |
-| 503 | 服务不可用（数据库或邮件发送失败） |
+| 状态码 | 含义                               |
+| ------ | ---------------------------------- |
+| 200    | 请求成功                           |
+| 201    | 创建成功                           |
+| 202    | 已接受（验证码已发送）             |
+| 400    | 验证码错误或已过期                 |
+| 401    | 未认证或 token 无效/过期           |
+| 409    | 邮箱已注册                         |
+| 422    | 请求参数校验失败                   |
+| 429    | 请求过于频繁                       |
+| 503    | 服务不可用（数据库或邮件发送失败） |
 
 ---
 
@@ -100,12 +100,12 @@
 
 错误：
 
-| 状态码 | 说明 |
-|---|---|
-| 409 | 该邮箱已注册 |
-| 422 | 邮箱格式错误 |
-| 429 | 发送过于频繁，请稍后再试 |
-| 503 | 验证码邮件发送失败 |
+| 状态码 | 说明                     |
+| ------ | ------------------------ |
+| 409    | 该邮箱已注册             |
+| 422    | 邮箱格式错误             |
+| 429    | 发送过于频繁，请稍后再试 |
+| 503    | 验证码邮件发送失败       |
 
 ---
 
@@ -143,11 +143,11 @@
 
 错误：
 
-| 状态码 | 说明 |
-|---|---|
-| 400 | 验证码错误或已过期 |
-| 409 | 该邮箱已注册 |
-| 422 | 请求参数校验失败 |
+| 状态码 | 说明               |
+| ------ | ------------------ |
+| 400    | 验证码错误或已过期 |
+| 409    | 该邮箱已注册       |
+| 422    | 请求参数校验失败   |
 
 ---
 
@@ -177,10 +177,10 @@
 
 错误：
 
-| 状态码 | 说明 |
-|---|---|
-| 401 | 邮箱或密码错误 |
-| 422 | 请求参数校验失败 |
+| 状态码 | 说明             |
+| ------ | ---------------- |
+| 401    | 邮箱或密码错误   |
+| 422    | 请求参数校验失败 |
 
 ---
 
@@ -211,10 +211,10 @@
 
 错误：
 
-| 状态码 | 说明 |
-|---|---|
-| 401 | refresh_token 无效、已失效或已过期 |
-| 422 | 请求参数校验失败 |
+| 状态码 | 说明                               |
+| ------ | ---------------------------------- |
+| 401    | refresh_token 无效、已失效或已过期 |
+| 422    | 请求参数校验失败                   |
 
 ---
 
@@ -240,9 +240,295 @@ Authorization: Bearer <access_token>
 
 错误：
 
-| 状态码 | 说明 |
-|---|---|
-| 401 | 未提供 token 或 access_token 无效/已过期 |
+| 状态码 | 说明                                     |
+| ------ | ---------------------------------------- |
+| 401    | 未提供 token 或 access_token 无效/已过期 |
+
+---
+
+## 7. 语音评测
+
+`POST /speech/evaluate`
+
+上传音频文件并传入参考文本，服务端调用腾讯云智聆口语评测（新版）返回评测结果。需要 JWT 鉴权。
+
+请求头：
+
+```
+Authorization: Bearer <access_token>
+Content-Type: multipart/form-data
+```
+
+表单参数：
+
+| 参数               | 类型   | 必填 | 说明                                                                                                                                                                       |
+| ------------------ | ------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| audio              | file   | 是   | 音频文件，支持 pcm/wav/mp3/speex，不超过 10MB，音频要求 16000Hz、16bit、单声道                                                                                             |
+| ref_text           | string | 否   | 被评估的参考文本，仅支持中文和英文；除自由说模式（eval_mode=3）外必填。多分支/多组文本用 `\|` 分隔                                                                        |
+| keyword            | string | 否   | 主题词和关键词，仅在段落模式（eval_mode=2）和情景评测模式（eval_mode=5）生效；多个主题词用 `\|` 分隔，主题词组用 `#` 分隔，负向主题词使用 `{::cmd{F_UKEY=true}}` 前缀 |
+| text_mode          | int    | 否   | 输入文本模式：`0` 普通文本（默认），`1` 音素结构文本                                                                                                                   |
+| server_engine_type | string | 否   | 模型引擎：`16k_zh`（默认，中文）、`16k_en`（英文）                                                                                                                     |
+| eval_mode          | int    | 否   | 评测模式，默认 `1`；见下方模式表                                                                                                                                         |
+| score_coeff        | float  | 否   | 评价苛刻指数 `1.0-4.0`，默认 `1.0`                                                                                                                                     |
+| voice_format       | int    | 否   | 语音编码：0 pcm、1 wav、2 mp3、4 speex；不传则按文件名后缀推断，无法推断按 pcm                                                                                             |
+
+评测模式（`eval_mode`）：
+
+| 值 | 模式         | 说明 / 文本与时长限制                                               |
+| -- | ------------ | ------------------------------------------------------------------- |
+| 0  | 单词/单字    | 英文文本=1 个单词，中文文本=1 个汉字；音频≤60 秒                   |
+| 1  | 句子         | 英文≤30 个单词，中文≤30 个汉字；音频≤60 秒                       |
+| 2  | 段落         | 英文≤120 个单词，中文≤120 个汉字；音频≤300 秒；支持 `keyword`  |
+| 3  | 自由说       | 不需要 `ref_text`；音频≤300 秒                                   |
+| 4  | 单词音素纠错 | 文本=1 个单词；音频≤60 秒                                          |
+| 5  | 情景评测     | 每个分支≤30 个单词/汉字；音频≤60 秒；支持 `keyword`、多分支文本 |
+| 6  | 句子多分支   | 每个分支≤30 个单词/汉字；音频≤60 秒；多分支文本用 `\|` 分隔      |
+| 7  | 单词实时     | 每个分支 1 个单词/汉字；音频≤60 秒；多分支文本用 `\|` 分隔        |
+| 8  | 拼音评测     | 中文拼音，数字标调（如 `ni3 hao3`）；音频≤60 秒                  |
+
+> 不同评测模式支持的引擎与参数能力以腾讯云文档为准，模式不匹配时腾讯云会返回对应错误码，本接口会以 502 透传错误信息。
+
+请求示例：
+
+```bash
+# 句子模式
+curl -X POST "$BASE/speech/evaluate" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -F "audio=@hello.wav" \
+  -F "ref_text=hello" \
+  -F "server_engine_type=16k_en" \
+  -F "eval_mode=1"
+
+# 情景评测模式（多分支 + 主题词）
+curl -X POST "$BASE/speech/evaluate" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -F "audio=@sentence.wav" \
+  -F "ref_text=i go to school by bus. | i go to school by train." \
+  -F "keyword=bus |{::cmd{F_UKEY=true}}train" \
+  -F "server_engine_type=16k_en" \
+  -F "eval_mode=5"
+
+# 自由说模式（不需要 ref_text）
+curl -X POST "$BASE/speech/evaluate" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -F "audio=@speech.wav" \
+  -F "eval_mode=3"
+```
+
+响应 `200`：
+
+```json
+{
+  "voice_id": "4b6016cd-c669-44ce-aac9-cb7055943935",
+  "result": {
+    "SuggestedScore": 98.91950988769531,
+    "PronAccuracy": 98.91950988769531,
+    "PronFluency": 0.9318865537643433,
+    "PronCompletion": 1,
+    "Words": [
+      {
+        "MemBeginTime": 180,
+        "MemEndTime": 890,
+        "PronAccuracy": 98.91950988769531,
+        "PronFluency": 0.9318865537643433,
+        "ReferenceWord": "hello_0",
+        "Word": "hello",
+        "MatchTag": 0,
+        "KeywordTag": 0,
+        "PhoneInfos": [
+          {
+            "MemBeginTime": 180,
+            "MemEndTime": 300,
+            "PronAccuracy": 98.70289611816406,
+            "DetectedStress": false,
+            "Phone": "hh",
+            "ReferencePhone": "",
+            "ReferenceLetter": "",
+            "Stress": false,
+            "MatchTag": 0
+          }
+        ],
+        "Tone": {
+          "Valid": false,
+          "RefTone": -1,
+          "HypothesisTone": -1
+        }
+      }
+    ],
+    "SentenceId": -1,
+    "RefTextId": -1,
+    "KeyWordHits": null,
+    "UnKeyWordHits": null
+  }
+}
+```
+
+响应字段说明（参考腾讯云文档“返回结果说明/评测维度”）：
+
+| 字段                                                | 类型                       | 说明                                                                                                                                                                                                                                                                            |
+| --------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| voice_id                                            | string                     | 本次评测的音频流唯一标识                                                                                                                                                                                                                                                        |
+| result.SuggestedScore                               | float                      | 建议评分。常规模式为百分制 [0,100]；单词纠错模式（eval_mode=4）为 0-1 一分制。句子/段落/句子多分支模式为 `PronAccuracy × PronCompletion × (2 - PronCompletion)`；单词/单词纠错/拼音模式取 `PronAccuracy`；单词实时模式取中间结果精准度；自由说/情景模式可能需要进一步计算 |
+| result.PronAccuracy                                 | float                      | 整体发音精准度。单词纠错模式（eval_mode=4）为 0-1 一分制，其余模式一般为 [0,100]                                                                                                                                                                                                |
+| result.PronFluency                                  | float                      | 整体发音流利度，范围 [0,1]                                                                                                                                                                                                                                                      |
+| result.PronCompletion                               | float                      | 整体完整度，范围 [0,1]；自由说模式为 -1；情景评测模式表示切题度，-1 表示有主题词未命中，1 表示全部命中                                                                                                                                                                          |
+| result.Words                                        | array                      | 单词级评测结果，各模式返回内容不同                                                                                                                                                                                                                                              |
+| result.Words[].MemBeginTime / MemEndTime            | int                        | 单词开始/结束时间（毫秒）；自由说模式为 -1                                                                                                                                                                                                                                      |
+| result.Words[].PronAccuracy                         | float                      | 单词精准度，百分制 [0,100]（单词纠错模式仍为百分制）                                                                                                                                                                                                                            |
+| result.Words[].PronFluency                          | float                      | 单词流利度，范围 [0,1]                                                                                                                                                                                                                                                          |
+| result.Words[].ReferenceWord                        | string                     | 参考文本中的原始词；自由说、中文模式、单词纠错等模式可能为空                                                                                                                                                                                                                    |
+| result.Words[].Word                                 | string                     | 评测得到的词（开启标点功能后，标点符号也在此字段返回）                                                                                                                                                                                                                          |
+| result.Words[].MatchTag                             | int                        | 匹配情况：0 匹配单词、1 新增单词、2 缺少单词、3 错读的词、4 未录入单词；自由说开启 `F_PUNC` 时标点符号为 5                                                                                                                                                                    |
+| result.Words[].KeywordTag                           | int                        | 主题词命中标志：0 未命中、1 命中                                                                                                                                                                                                                                                |
+| result.Words[].PhoneInfos                           | array                      | 音素级评测结果；部分模式默认返回空数组                                                                                                                                                                                                                                          |
+| result.Words[].PhoneInfos[].Phone                   | string                     | 音素                                                                                                                                                                                                                                                                            |
+| result.Words[].PhoneInfos[].ReferencePhone          | string                     | 标准发音音素（单词纠错、拼音等模式用于与实际发音对比）                                                                                                                                                                                                                          |
+| result.Words[].PhoneInfos[].ReferenceLetter         | string                     | 音素映射的字母（开启音素到字母映射时返回）                                                                                                                                                                                                                                      |
+| result.Words[].PhoneInfos[].PronAccuracy            | float                      | 音素精准度；单词纠错模式为 0-1 一分制，其余模式一般为 [0,100]                                                                                                                                                                                                                   |
+| result.Words[].PhoneInfos[].Stress / DetectedStress | bool                       | 参考/识别音素是否为重音                                                                                                                                                                                                                                                         |
+| result.Words[].PhoneInfos[].MatchTag                | int                        | 音素匹配情况，规则同 MatchTag                                                                                                                                                                                                                                                   |
+| result.Words[].Tone                                 | object                     | 声调检测结果，包含 `Valid`、`RefTone`、`HypothesisTone`                                                                                                                                                                                                                   |
+| result.SentenceId                                   | int                        | 句子 ID                                                                                                                                                                                                                                                                         |
+| result.RefTextId                                    | int                        | 匹配到的候选文本序号（多组文本用 `\|` 分隔时有效，从 0 开始，-1 表示无效）                                                                                                                                                                                                     |
+| result.KeyWordHits                                  | array&lt;float&gt; \| null | 正向主题词命中情况，0 未命中、1 命中（段落/情景模式）                                                                                                                                                                                                                           |
+| result.UnKeyWordHits                                | array&lt;float&gt; \| null | 负向主题词命中情况，0 未命中、1 命中（段落/情景模式）                                                                                                                                                                                                                           |
+
+不同评测模式的返回差异：
+
+| eval_mode | 模式            | 返回结果特点                                                                                                                                                                                              |
+| --------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 / 1     | 单词/单字、句子 | 百分制；返回 `Words`，通常包含 `PhoneInfos`（音素精准度、匹配情况、重音/声调等）                                                                                                                      |
+| 2         | 段落            | 百分制；返回 `Words`，`PhoneInfos` 通常为空数组；支持多组文本（`RefTextId`）和 `KeyWordHits`/`UnKeyWordHits`                                                                                    |
+| 3         | 自由说          | `PronCompletion` 为 -1；`Words` 的时间为 -1、`ReferenceWord` 为空、`PhoneInfos` 为空数组；开启 `F_PUNC` 后标点符号的 `MatchTag` 为 5                                                          |
+| 4         | 单词纠错        | 顶层 `SuggestedScore`、`PronAccuracy` 以及 `PhoneInfos.PronAccuracy` 为 **0-1 一分制**；`Words.PronAccuracy` 仍为百分制；`PhoneInfos.ReferencePhone`、`DetectedStress`、`Stress` 有值 |
+| 5         | 情景评测        | `PronCompletion` 为切题度（-1 或 1）；返回 `KeyWordHits`/`UnKeyWordHits`，`Words[].KeywordTag` 标记主题词命中，`RefTextId` 为匹配到的分支序号                                                   |
+| 6         | 句子多分支      | 百分制；`RefTextId` 表示匹配到的候选文本序号；包含 `Words` 及 `PhoneInfos`                                                                                                                          |
+| 7         | 单词实时        | 百分制；`SuggestedScore` 取中间结果（SentenceInfo）精准度；返回 `Words` 及 `PhoneInfos`                                                                                                             |
+| 8         | 拼音评测        | 百分制；返回 `Words` 及 `PhoneInfos`，可通过 `ReferencePhone` 判断声调是否正确                                                                                                                      |
+
+其他模式的结果示例：
+
+单词纠错模式（eval_mode=4，注意顶层为一分制）：
+
+```json
+{
+  "voice_id": "f9376259-5e0f-4de9-96f9-681d1634c281",
+  "result": {
+    "SuggestedScore": 0.9737,
+    "PronAccuracy": 0.9737,
+    "PronFluency": 0.9605,
+    "PronCompletion": 1,
+    "Words": [
+      {
+        "MemBeginTime": 200,
+        "MemEndTime": 650,
+        "PronAccuracy": 97.3709,
+        "PronFluency": 0.9605,
+        "ReferenceWord": "",
+        "Word": "happy",
+        "MatchTag": 0,
+        "KeywordTag": 0,
+        "PhoneInfos": [
+          {
+            "MemBeginTime": 200,
+            "MemEndTime": 260,
+            "PronAccuracy": 0.9146,
+            "DetectedStress": true,
+            "Phone": "hh",
+            "ReferencePhone": "hh",
+            "ReferenceLetter": "",
+            "Stress": true,
+            "MatchTag": 0
+          }
+        ],
+        "Tone": {"Valid": false, "RefTone": -1, "HypothesisTone": -1}
+      }
+    ],
+    "SentenceId": -1,
+    "RefTextId": -1,
+    "KeyWordHits": null,
+    "UnKeyWordHits": null
+  }
+}
+```
+
+情景评测模式（eval_mode=5，带主题词命中）：
+
+```json
+{
+  "voice_id": "b5f96d4a-0faa-4b71-99ce-74f316730e58",
+  "result": {
+    "SuggestedScore": 98.9195,
+    "PronAccuracy": 98.9195,
+    "PronFluency": 0.9319,
+    "PronCompletion": 1,
+    "Words": [
+      {
+        "MemBeginTime": 180,
+        "MemEndTime": 890,
+        "PronAccuracy": 98.9195,
+        "PronFluency": 0.9319,
+        "ReferenceWord": "hello_0",
+        "Word": "hello",
+        "MatchTag": 0,
+        "KeywordTag": 1,
+        "PhoneInfos": [],
+        "Tone": {"Valid": false, "RefTone": -1, "HypothesisTone": -1}
+      }
+    ],
+    "SentenceId": -1,
+    "RefTextId": 0,
+    "KeyWordHits": [1],
+    "UnKeyWordHits": null
+  }
+}
+```
+
+自由说模式（eval_mode=3）：
+
+```json
+{
+  "voice_id": "5061cd85-d3ae-4cfd-8c24-bebf97b1f005",
+  "result": {
+    "SuggestedScore": 98.9195,
+    "PronAccuracy": 98.9195,
+    "PronFluency": 0.9319,
+    "PronCompletion": -1,
+    "Words": [
+      {
+        "MemBeginTime": -1,
+        "MemEndTime": -1,
+        "PronAccuracy": 98.9195,
+        "PronFluency": 0.9319,
+        "ReferenceWord": "",
+        "Word": "hello",
+        "MatchTag": 0,
+        "KeywordTag": 0,
+        "PhoneInfos": [],
+        "Tone": {"Valid": false, "RefTone": -1, "HypothesisTone": -1}
+      }
+    ],
+    "SentenceId": -1,
+    "RefTextId": -1,
+    "KeyWordHits": null,
+    "UnKeyWordHits": null
+  }
+}
+```
+
+> 完整字段说明见腾讯云文档 [返回结果说明](https://cloud.tencent.com/document/product/1774/107370) 及其子页面；接口会保留腾讯云返回的额外字段。
+
+错误：
+
+| 状态码 | 说明                                             |
+| ------ | ------------------------------------------------ |
+| 400    | 音频为空或 ref_text 缺失/格式错误                |
+| 401    | 未提供 token 或 access_token 无效/已过期         |
+| 413    | 音频文件超过 10MB                                |
+| 502    | 腾讯云语音评测服务调用失败（返回腾讯云错误信息） |
+| 503    | 语音评测服务未配置                               |
+
+服务端需配置环境变量：`SOE_APP_ID`、`SOE_SECRET_ID`、`SOE_SECRET_KEY`（腾讯云智聆口语评测新版控制台获取）。
 
 ---
 

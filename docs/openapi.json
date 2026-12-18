@@ -264,10 +264,235 @@
           }
         }
       }
+    },
+    "/speech/evaluate": {
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "语音评测",
+        "description": "上传音频文件并传入参考文本，由服务端调用腾讯云智聆口语评测（新版）返回评测结果。需要登录后的 access_token。音频要求：16000Hz、16bit、单声道，格式支持 pcm/wav/mp3/speex，时长限制随评测模式不同：单词/句子/情景/多分支/单词实时/拼音模式一般不超过 60 秒，段落/自由说模式不超过 300 秒。",
+        "operationId": "evaluate_speech_evaluate_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_evaluate_speech_evaluate_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechEvaluationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "音频为空或 ref_text 缺失/格式错误"
+          },
+          "401": {
+            "description": "未提供 token 或 access_token 无效/已过期"
+          },
+          "413": {
+            "description": "音频文件超过 10MB"
+          },
+          "502": {
+            "description": "腾讯云语音评测服务调用失败"
+          },
+          "503": {
+            "description": "语音评测服务未配置"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
     "schemas": {
+      "Body_evaluate_speech_evaluate_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "音频文件，支持 pcm/wav/mp3/speex"
+          },
+          "ref_text": {
+            "type": "string",
+            "title": "Ref Text",
+            "description": "被评估的参考文本，仅支持中文和英文；除自由说模式（eval_mode=3）外必填。多分支/多组文本用 | 分隔，具体语法见腾讯云文档",
+            "default": ""
+          },
+          "keyword": {
+            "type": "string",
+            "title": "Keyword",
+            "description": "主题词和关键词，仅在段落模式（eval_mode=2）和情景评测模式（eval_mode=5）生效；多个主题词用 | 分隔，主题词组用 # 分隔，负向主题词用 {::cmd{F_UKEY=true}} 前缀",
+            "default": ""
+          },
+          "text_mode": {
+            "$ref": "#/components/schemas/TextMode",
+            "description": "输入文本模式：0 普通文本（默认），1 音素结构文本",
+            "default": 0
+          },
+          "server_engine_type": {
+            "type": "string",
+            "enum": [
+              "16k_zh",
+              "16k_en"
+            ],
+            "title": "Server Engine Type",
+            "description": "模型引擎类型：16k_zh 中文，16k_en 英文",
+            "default": "16k_zh"
+          },
+          "eval_mode": {
+            "$ref": "#/components/schemas/EvaluationMode",
+            "description": "评测模式：0 单词/单字，1 句子（默认），2 段落，3 自由说，4 单词音素纠错，5 情景评测，6 句子多分支，7 单词实时，8 拼音评测",
+            "default": 1
+          },
+          "score_coeff": {
+            "type": "number",
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Score Coeff",
+            "description": "评价苛刻指数 1.0-4.0",
+            "default": 1.0
+          },
+          "voice_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceFormat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "语音编码：0 pcm，1 wav，2 mp3，4 speex；不传则按文件名后缀推断"
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio"
+        ],
+        "title": "Body_evaluate_speech_evaluate_post"
+      },
+      "EvaluationMode": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "title": "EvaluationMode"
+      },
+      "EvaluationResult": {
+        "properties": {
+          "SuggestedScore": {
+            "type": "number",
+            "title": "Suggestedscore",
+            "description": "建议评分。常规模式为百分制 [0,100]，单词纠错模式（eval_mode=4）为 0-1 一分制。句子/段落/句子多分支模式为 PronAccuracy × PronCompletion × (2 - PronCompletion)；单词/单词纠错/拼音模式取 PronAccuracy；单词实时模式取中间结果（SentenceInfo）精准度；自由说/情景模式可能需要进一步计算",
+            "default": 0
+          },
+          "PronAccuracy": {
+            "type": "number",
+            "title": "Pronaccuracy",
+            "description": "整体精准度；单词纠错模式（eval_mode=4）为 0-1 一分制，其余模式一般为 [0,100]",
+            "default": -1
+          },
+          "PronFluency": {
+            "type": "number",
+            "title": "Pronfluency",
+            "description": "整体流利度，取值范围 [0,1]",
+            "default": -1
+          },
+          "PronCompletion": {
+            "type": "number",
+            "title": "Proncompletion",
+            "description": "整体完整度，取值范围 [0,1]；自由说模式下为 -1；情景评测模式表示切题度，-1 表示有主题词未命中，1 表示全部命中",
+            "default": -1
+          },
+          "Words": {
+            "items": {
+              "$ref": "#/components/schemas/WordResult"
+            },
+            "type": "array",
+            "title": "Words",
+            "description": "单词级评测结果"
+          },
+          "SentenceId": {
+            "type": "integer",
+            "title": "Sentenceid",
+            "description": "句子 ID",
+            "default": -1
+          },
+          "RefTextId": {
+            "type": "integer",
+            "title": "Reftextid",
+            "description": "匹配到的候选文本序号（多组文本用 | 分隔时有效，从 0 开始；-1 表示无效）",
+            "default": -1
+          },
+          "KeyWordHits": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keywordhits",
+            "description": "正向主题词命中情况列表，0 未命中、1 命中"
+          },
+          "UnKeyWordHits": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unkeywordhits",
+            "description": "负向主题词命中情况列表，0 未命中、1 命中"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "EvaluationResult"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -307,6 +532,67 @@
             "password": "password123"
           }
         ]
+      },
+      "PhoneInfoResult": {
+        "properties": {
+          "MemBeginTime": {
+            "type": "integer",
+            "title": "Membegintime",
+            "description": "音素开始时间（毫秒）",
+            "default": -1
+          },
+          "MemEndTime": {
+            "type": "integer",
+            "title": "Memendtime",
+            "description": "音素结束时间（毫秒）",
+            "default": -1
+          },
+          "PronAccuracy": {
+            "type": "number",
+            "title": "Pronaccuracy",
+            "description": "音素精准度；单词纠错模式（eval_mode=4）为 0-1 一分制，其余模式一般为 [0,100]，-1 表示无效",
+            "default": -1
+          },
+          "DetectedStress": {
+            "type": "boolean",
+            "title": "Detectedstress",
+            "description": "识别结果是否为重音",
+            "default": false
+          },
+          "Phone": {
+            "type": "string",
+            "title": "Phone",
+            "description": "音素",
+            "default": ""
+          },
+          "ReferencePhone": {
+            "type": "string",
+            "title": "Referencephone",
+            "description": "标准发音音素；单词纠错、拼音等模式中用于与实际发音对比",
+            "default": ""
+          },
+          "ReferenceLetter": {
+            "type": "string",
+            "title": "Referenceletter",
+            "description": "音素对应的字母",
+            "default": ""
+          },
+          "Stress": {
+            "type": "boolean",
+            "title": "Stress",
+            "description": "参考音素是否为重音",
+            "default": false
+          },
+          "MatchTag": {
+            "type": "integer",
+            "title": "Matchtag",
+            "description": "音素匹配情况：0 匹配、1 新增、2 缺少、3 错读、4 未录入",
+            "default": 0
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "PhoneInfoResult"
       },
       "RefreshRequest": {
         "properties": {
@@ -384,6 +670,76 @@
           }
         ]
       },
+      "SpeechEvaluationResponse": {
+        "properties": {
+          "voice_id": {
+            "type": "string",
+            "title": "Voice Id",
+            "description": "本次评测的音频流唯一标识"
+          },
+          "result": {
+            "$ref": "#/components/schemas/EvaluationResult",
+            "description": "腾讯云返回的评测结果"
+          }
+        },
+        "type": "object",
+        "required": [
+          "voice_id",
+          "result"
+        ],
+        "title": "SpeechEvaluationResponse",
+        "examples": [
+          {
+            "result": {
+              "PronAccuracy": 98.91950988769531,
+              "PronCompletion": 1,
+              "PronFluency": 0.9318865537643433,
+              "RefTextId": -1,
+              "SentenceId": -1,
+              "SuggestedScore": 98.91950988769531,
+              "Words": [
+                {
+                  "KeywordTag": 0,
+                  "MatchTag": 0,
+                  "MemBeginTime": 180,
+                  "MemEndTime": 890,
+                  "PhoneInfos": [
+                    {
+                      "DetectedStress": false,
+                      "MatchTag": 0,
+                      "MemBeginTime": 180,
+                      "MemEndTime": 300,
+                      "Phone": "hh",
+                      "PronAccuracy": 98.70289611816406,
+                      "ReferenceLetter": "",
+                      "ReferencePhone": "",
+                      "Stress": false
+                    }
+                  ],
+                  "PronAccuracy": 98.91950988769531,
+                  "PronFluency": 0.9318865537643433,
+                  "ReferenceWord": "hello_0",
+                  "Tone": {
+                    "HypothesisTone": -1,
+                    "RefTone": -1,
+                    "Valid": false
+                  },
+                  "Word": "hello"
+                }
+              ]
+            },
+            "voice_id": "4b6016cd-c669-44ce-aac9-cb7055943935"
+          }
+        ]
+      },
+      "TextMode": {
+        "type": "integer",
+        "enum": [
+          0,
+          1
+        ],
+        "title": "TextMode"
+      },
       "TokenResponse": {
         "properties": {
           "access_token": {
@@ -423,6 +779,31 @@
             "token_type": "bearer"
           }
         ]
+      },
+      "ToneResult": {
+        "properties": {
+          "Valid": {
+            "type": "boolean",
+            "title": "Valid",
+            "description": "声调是否有效",
+            "default": false
+          },
+          "RefTone": {
+            "type": "integer",
+            "title": "Reftone",
+            "description": "参考声调，-1 表示无效",
+            "default": -1
+          },
+          "HypothesisTone": {
+            "type": "integer",
+            "title": "Hypothesistone",
+            "description": "识别声调，-1 表示无效",
+            "default": -1
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "ToneResult"
       },
       "UserOut": {
         "properties": {
@@ -497,6 +878,90 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VoiceFormat": {
+        "type": "integer",
+        "enum": [
+          0,
+          1,
+          2,
+          4
+        ],
+        "title": "VoiceFormat"
+      },
+      "WordResult": {
+        "properties": {
+          "MemBeginTime": {
+            "type": "integer",
+            "title": "Membegintime",
+            "description": "词开始时间（毫秒）",
+            "default": -1
+          },
+          "MemEndTime": {
+            "type": "integer",
+            "title": "Memendtime",
+            "description": "词结束时间（毫秒）",
+            "default": -1
+          },
+          "PronAccuracy": {
+            "type": "number",
+            "title": "Pronaccuracy",
+            "description": "单词精准度，取值范围 [0,100]（单词纠错模式仍为百分制）",
+            "default": -1
+          },
+          "PronFluency": {
+            "type": "number",
+            "title": "Pronfluency",
+            "description": "单词流利度，取值范围 [0,1]",
+            "default": -1
+          },
+          "ReferenceWord": {
+            "type": "string",
+            "title": "Referenceword",
+            "description": "参考文本中的原始词；部分模式（如自由说、中文模式、单词纠错模式）可能为空",
+            "default": ""
+          },
+          "Word": {
+            "type": "string",
+            "title": "Word",
+            "description": "评测得到的词",
+            "default": ""
+          },
+          "MatchTag": {
+            "type": "integer",
+            "title": "Matchtag",
+            "description": "单词匹配情况：0 匹配、1 新增、2 缺少、3 错读、4 未录入；自由说开启 F_PUNC 时标点符号为 5",
+            "default": 0
+          },
+          "KeywordTag": {
+            "type": "integer",
+            "title": "Keywordtag",
+            "description": "主题词命中标志：0 未命中、1 命中",
+            "default": 0
+          },
+          "PhoneInfos": {
+            "items": {
+              "$ref": "#/components/schemas/PhoneInfoResult"
+            },
+            "type": "array",
+            "title": "Phoneinfos",
+            "description": "音素级评测结果"
+          },
+          "Tone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToneResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "中文声调检测结果"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "WordResult"
       }
     },
     "securitySchemes": {
@@ -518,6 +983,10 @@
     {
       "name": "users",
       "description": "当前用户信息（需要 JWT 鉴权）"
+    },
+    {
+      "name": "speech",
+      "description": "语音评测（需要 JWT 鉴权）"
     }
   ]
 }
