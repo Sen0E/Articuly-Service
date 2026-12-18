@@ -326,6 +326,163 @@
           }
         ]
       }
+    },
+    "/speech/feedback": {
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "生成语音评测点评与纠错建议",
+        "description": "根据 POST /speech/evaluate 返回的评测结果，调用大模型生成中文整体点评、纠错建议和练习建议。需要登录后的 access_token。",
+        "operationId": "generate_feedback_speech_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechFeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechFeedbackResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未提供 token 或 access_token 无效/已过期"
+          },
+          "502": {
+            "description": "大模型服务调用失败或返回格式异常"
+          },
+          "503": {
+            "description": "大模型服务未配置"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/speech/feedback/stream": {
+      "post": {
+        "tags": [
+          "speech"
+        ],
+        "summary": "流式生成语音评测点评与纠错建议",
+        "description": "与 /speech/feedback 相同的请求体，以 SSE（text/event-stream）流式返回大模型输出。每个事件为 `data: {...}`，包含 `content`（正式回复增量）和可选的 `reasoning_content`（开启推理时的思考内容增量）；结束时返回 `data: [DONE]`。",
+        "operationId": "stream_feedback_speech_feedback_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechFeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "SSE 流式响应",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "description": "未提供 token 或 access_token 无效/已过期"
+          },
+          "503": {
+            "description": "大模型服务未配置"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/sentences/generate": {
+      "post": {
+        "tags": [
+          "sentences"
+        ],
+        "summary": "生成英语学习句子",
+        "description": "根据主题、难度和数量调用大模型生成英语句子及中文翻译。内部使用随机引导、显式多样性约束、Verbalized Sampling 候选概率采样、解码参数调节以及 PostgreSQL 精确哈希 + embedding 语义近邻去重。需要登录后的 access_token。",
+        "operationId": "generate_sentences_sentences_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentenceGenerateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentenceGenerateResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未提供 token 或 access_token 无效/已过期"
+          },
+          "422": {
+            "description": "请求参数校验失败"
+          },
+          "502": {
+            "description": "大模型或 embedding 服务调用失败，或生成数量不足"
+          },
+          "503": {
+            "description": "大模型服务未配置"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -396,6 +553,32 @@
           "audio"
         ],
         "title": "Body_evaluate_speech_evaluate_post"
+      },
+      "CorrectionItem": {
+        "properties": {
+          "word": {
+            "type": "string",
+            "title": "Word",
+            "description": "存在问题的词或音素"
+          },
+          "issue": {
+            "type": "string",
+            "title": "Issue",
+            "description": "问题说明，如发音不准确、漏读、错读等"
+          },
+          "suggestion": {
+            "type": "string",
+            "title": "Suggestion",
+            "description": "纠正建议"
+          }
+        },
+        "type": "object",
+        "required": [
+          "word",
+          "issue",
+          "suggestion"
+        ],
+        "title": "CorrectionItem"
       },
       "EvaluationMode": {
         "type": "integer",
@@ -670,6 +853,94 @@
           }
         ]
       },
+      "SentenceGenerateRequest": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Topic",
+            "description": "句子主题或场景，如 airport check-in、cooking、校园生活"
+          },
+          "difficulty": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Difficulty",
+            "description": "难度，如 beginner/intermediate/advanced 或 CEFR A1-C2",
+            "default": "beginner"
+          },
+          "count": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "description": "生成句子数量，1-10",
+            "default": 5
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic"
+        ],
+        "title": "SentenceGenerateRequest",
+        "examples": [
+          {
+            "count": 5,
+            "difficulty": "A2",
+            "topic": "airport check-in"
+          }
+        ]
+      },
+      "SentenceGenerateResponse": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "title": "Topic",
+            "description": "主题"
+          },
+          "difficulty": {
+            "type": "string",
+            "title": "Difficulty",
+            "description": "难度"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/SentenceOut"
+            },
+            "type": "array",
+            "title": "Sentences",
+            "description": "生成的英文句子及中文翻译"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic",
+          "difficulty",
+          "sentences"
+        ],
+        "title": "SentenceGenerateResponse"
+      },
+      "SentenceOut": {
+        "properties": {
+          "sentence": {
+            "type": "string",
+            "title": "Sentence",
+            "description": "英文句子"
+          },
+          "translation": {
+            "type": "string",
+            "title": "Translation",
+            "description": "中文翻译"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sentence",
+          "translation"
+        ],
+        "title": "SentenceOut"
+      },
       "SpeechEvaluationResponse": {
         "properties": {
           "voice_id": {
@@ -729,6 +1000,107 @@
               ]
             },
             "voice_id": "4b6016cd-c669-44ce-aac9-cb7055943935"
+          }
+        ]
+      },
+      "SpeechFeedbackRequest": {
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/EvaluationResult",
+            "description": "POST /speech/evaluate 返回的 result 对象"
+          },
+          "ref_text": {
+            "type": "string",
+            "title": "Ref Text",
+            "description": "参考文本，建议传入以提供更准确的点评",
+            "default": ""
+          },
+          "eval_mode": {
+            "$ref": "#/components/schemas/EvaluationMode",
+            "description": "评测模式，默认 1（句子）",
+            "default": 1
+          },
+          "server_engine_type": {
+            "type": "string",
+            "enum": [
+              "16k_zh",
+              "16k_en"
+            ],
+            "title": "Server Engine Type",
+            "description": "模型引擎类型：16k_zh 中文，16k_en 英文",
+            "default": "16k_zh"
+          }
+        },
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "SpeechFeedbackRequest",
+        "examples": [
+          {
+            "eval_mode": 1,
+            "ref_text": "hello",
+            "result": {
+              "PronAccuracy": 98.9195,
+              "PronCompletion": 1,
+              "PronFluency": 0.9319,
+              "SuggestedScore": 98.9195,
+              "Words": [
+                {
+                  "MatchTag": 0,
+                  "PronAccuracy": 98.9195,
+                  "PronFluency": 0.9319,
+                  "ReferenceWord": "hello_0",
+                  "Word": "hello"
+                }
+              ]
+            },
+            "server_engine_type": "16k_en"
+          }
+        ]
+      },
+      "SpeechFeedbackResponse": {
+        "properties": {
+          "comment": {
+            "type": "string",
+            "title": "Comment",
+            "description": "整体点评"
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionItem"
+            },
+            "type": "array",
+            "title": "Corrections",
+            "description": "纠错建议列表"
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Suggestions",
+            "description": "进一步练习建议"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comment"
+        ],
+        "title": "SpeechFeedbackResponse",
+        "examples": [
+          {
+            "comment": "整体发音清晰，单词 hello 的发音很准确。",
+            "corrections": [
+              {
+                "issue": "尾音略微偏短",
+                "suggestion": "适当延长尾音，让发音更完整",
+                "word": "hello"
+              }
+            ],
+            "suggestions": [
+              "可以尝试在句子中练习 hello 的连读"
+            ]
           }
         ]
       },
@@ -986,7 +1358,11 @@
     },
     {
       "name": "speech",
-      "description": "语音评测（需要 JWT 鉴权）"
+      "description": "语音评测与大模型点评建议（需要 JWT 鉴权）"
+    },
+    {
+      "name": "sentences",
+      "description": "英语学习句子生成（需要 JWT 鉴权）"
     }
   ]
 }

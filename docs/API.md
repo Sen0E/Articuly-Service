@@ -532,6 +532,190 @@ curl -X POST "$BASE/speech/evaluate" \
 
 ---
 
+## 8. 大模型点评与纠错建议
+
+根据 `POST /speech/evaluate` 返回的评测结果，调用 OpenAI 兼容接口（默认 SiliconFlow）生成中文点评、纠错建议和练习建议。两个接口都需要 JWT 鉴权。
+
+请求体：
+
+| 参数               | 类型   | 必填 | 说明                                                                                |
+| ------------------ | ------ | ---- | ----------------------------------------------------------------------------------- |
+| result             | object | 是   | `/speech/evaluate` 返回的 `result` 对象，结构与语音评测响应中的 `result` 一致 |
+| ref_text           | string | 否   | 参考文本，建议传入以提高点评准确性                                                  |
+| eval_mode          | int    | 否   | 评测模式，默认 `1`（句子），取值同语音评测                                        |
+| server_engine_type | string | 否   | 模型引擎，`16k_zh`（默认）或 `16k_en`                                           |
+
+### 8.1 非流式生成
+
+`POST /speech/feedback`
+
+请求示例：
+
+```bash
+curl -X POST "$BASE/speech/feedback" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ref_text": "hello",
+    "eval_mode": 1,
+    "server_engine_type": "16k_en",
+    "result": {
+      "SuggestedScore": 98.9,
+      "PronAccuracy": 98.9,
+      "PronFluency": 0.93,
+      "PronCompletion": 1,
+      "Words": [
+        {"Word": "hello", "ReferenceWord": "hello_0", "PronAccuracy": 98.9, "PronFluency": 0.93, "MatchTag": 0}
+      ]
+    }
+  }'
+```
+
+响应 `200`：
+
+```json
+{
+  "comment": "整体发音清晰，单词 hello 的发音很准确。",
+  "corrections": [
+    {
+      "word": "hello",
+      "issue": "尾音略微偏短",
+      "suggestion": "适当延长尾音，让发音更完整"
+    }
+  ],
+  "suggestions": ["可以尝试在句子中练习 hello 的连读"]
+}
+```
+
+错误：
+
+| 状态码 | 说明                                     |
+| ------ | ---------------------------------------- |
+| 401    | 未提供 token 或 access_token 无效/已过期 |
+| 422    | 请求参数校验失败                         |
+| 502    | 大模型服务调用失败或返回内容格式异常     |
+| 503    | 大模型服务未配置                         |
+
+### 8.2 流式生成（SSE）
+
+`POST /speech/feedback/stream`
+
+请求体与非流式接口相同，响应类型为 `text/event-stream`：
+
+```
+data: {"content": "## 整体点评\n"}
+
+data: {"content": "发音清晰。\n"}
+
+data: {"reasoning_content": "思考内容增量"}
+
+data: [DONE]
+```
+
+- `content`：模型正式回复的增量文本
+- `reasoning_content`：开启思考模式时返回的思考内容增量
+- 结束时返回 `data: [DONE]`；流中发生错误时返回 `data: {"error": "..."}`
+
+请求示例：
+
+```bash
+curl -N -X POST "$BASE/speech/feedback/stream" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"ref_text":"hello","eval_mode":1,"server_engine_type":"16k_en","result":{"SuggestedScore":98.9,"Words":[]}}'
+```
+
+服务端环境变量配置：
+
+| 变量                | 默认值                            | 说明                                             |
+| ------------------- | --------------------------------- | ------------------------------------------------ |
+| LLM_BASE_URL        | `https://api.siliconflow.cn/v1` | OpenAI 兼容接口地址                              |
+| LLM_API_KEY         | 空                                | 大模型 API Key（也兼容 `SILICONFLOW_API_KEY`） |
+| LLM_MODEL           | `deepseek-ai/DeepSeek-V3.2`     | 模型名称                                         |
+| LLM_TEMPERATURE     | `0.7`                           | 生成温度                                         |
+| LLM_MAX_TOKENS      | `1024`                          | 最大输出 token 数                                |
+| LLM_TIMEOUT_SECONDS | `60`                            | 请求超时（秒）                                   |
+| LLM_ENABLE_THINKING | `false`                         | 是否开启推理模型思考模式                         |
+| LLM_THINKING_BUDGET | `1024`                          | 思考阶段最大 token 数                            |
+
+---
+
+## 9. 生成英语学习句子
+
+`POST /sentences/generate`
+
+根据主题、难度和数量调用大模型生成英语句子及中文翻译，用于业务中的随机句子功能。需要 JWT 鉴权。
+
+请求体：
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| topic | string | 是 | 主题或场景，如 `airport check-in`、`cooking`、`校园生活` |
+| difficulty | string | 否 | 难度，默认 `beginner`；支持 `beginner/intermediate/advanced`、`A1-C2` 等 |
+| count | int | 否 | 生成数量，默认 `5`，范围 1-10 |
+
+请求示例：
+
+```bash
+curl -X POST "$BASE/sentences/generate" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"topic":"airport check-in","difficulty":"A2","count":3}'
+```
+
+响应 `200`：
+
+```json
+{
+  "topic": "airport check-in",
+  "difficulty": "A2",
+  "sentences": [
+    {
+      "sentence": "The luggage is checked by a security officer.",
+      "translation": "行李由一名安保人员检查。"
+    },
+    {
+      "sentence": "Show your ticket to the clerk.",
+      "translation": "把你的票给工作人员看。"
+    }
+  ]
+}
+```
+
+错误：
+
+| 状态码 | 说明 |
+|---|---|
+| 401 | 未提供 token 或 access_token 无效/已过期 |
+| 422 | 请求参数校验失败（如 count 超出 1-10） |
+| 502 | 大模型或 embedding 服务调用失败、返回格式异常或数量不足 |
+| 503 | 大模型服务未配置 |
+
+**防雷同与去重机制**
+
+- 生成时在提示词开头注入随机的无关领域引导短语（Recoding-Decoding），并为候选句子提供随机联想锚点，打破固定提示词的高概率路径。
+- 提示词中加入可检查的多样性约束：任意两句共享实词不超过 2 个、句首结构不同、禁用高频模板等。
+- 使用 Verbalized Sampling：让模型返回多于请求数量的候选句子及各自 `probability`，服务端按概率加权采样。
+- 解码参数单独配置：`temperature`、`top_p`、`presence_penalty`、`frequency_penalty`。
+- 生成后去重：文本归一化后计算 SHA256 精确哈希，再通过 embedding 计算余弦距离；在同一事务内使用 `pg_advisory_xact_lock` 按 `topic+difficulty` 串行化“近邻查询 + INSERT”。命中完全重复或语义距离小于阈值时不写入；数量不足时复用已有句子补齐。
+- 数据库启用 pgvector 时使用 `VECTOR(维度)` 和 HNSW 索引；未安装 pgvector 时自动回退为 `DOUBLE PRECISION[]` 存储并在事务内计算余弦距离，语义一致。
+
+相关环境变量：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| LLM_SENTENCE_TEMPERATURE | `0.9` | 句子生成温度 |
+| LLM_SENTENCE_TOP_P | `0.9` | 句子生成 top_p |
+| LLM_SENTENCE_PRESENCE_PENALTY | `0.5` | 话题重复惩罚 |
+| LLM_SENTENCE_FREQUENCY_PENALTY | `0.5` | 词频重复惩罚 |
+| LLM_SENTENCE_MAX_TOKENS | `2048` | 句子生成最大输出 token |
+| LLM_SENTENCE_TIMEOUT_SECONDS | `60` | 句子生成请求超时（秒） |
+| LLM_EMBEDDING_MODEL | `BAAI/bge-m3` | embedding 模型 |
+| LLM_EMBEDDING_DIMENSION | `1024` | embedding 维度，需与模型一致 |
+| DEDUP_THRESHOLD | `0.08` | 余弦距离去重阈值，需用自己的语料校准 |
+
+---
+
 ## 典型调用流程
 
 ```bash
