@@ -152,3 +152,54 @@ def get_random_existing(
             "ORDER BY random() LIMIT %s",
             (scene, level, limit),
         ).fetchall()
+
+
+def retrieve(
+    conn: psycopg.Connection,
+    topic: str | None,
+    difficulty: str | None,
+    embedding: list[float] | None,
+    limit: int,
+) -> list[dict]:
+    conditions = ["is_active = TRUE"]
+    params: list = []
+    if topic:
+        conditions.append("scene = %s")
+        params.append(topic)
+    if difficulty:
+        conditions.append("level = %s")
+        params.append(difficulty)
+    where = " AND ".join(conditions)
+
+    if embedding is None:
+        with conn.cursor(row_factory=dict_row) as cur:
+            return cur.execute(
+                "SELECT id, scene AS topic, level AS difficulty, sentence, translation "
+                f"FROM sentences WHERE {where} ORDER BY random() LIMIT %s",
+                (*params, limit),
+            ).fetchall()
+
+    if _embedding_column_type(conn) == "vector":
+        literal = _vector_literal(embedding)
+        with conn.cursor(row_factory=dict_row) as cur:
+            return cur.execute(
+                "SELECT id, scene AS topic, level AS difficulty, sentence, translation, "
+                "embedding <=> %s::vector AS distance "
+                f"FROM sentences WHERE {where} "
+                "ORDER BY embedding <=> %s::vector LIMIT %s",
+                (literal, *params, literal, limit),
+            ).fetchall()
+
+    with conn.cursor(row_factory=dict_row) as cur:
+        rows = cur.execute(
+            "SELECT id, scene AS topic, level AS difficulty, sentence, translation, embedding "
+            f"FROM sentences WHERE {where}",
+            tuple(params),
+        ).fetchall()
+    results = []
+    for row in rows:
+        row_dict = dict(row)
+        row_dict["distance"] = _cosine_distance(embedding, row_dict.pop("embedding"))
+        results.append(row_dict)
+    results.sort(key=lambda row: row["distance"])
+    return results[:limit]

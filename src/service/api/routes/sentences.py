@@ -1,6 +1,11 @@
 from fastapi import APIRouter, Depends
 
-from ...schemas import SentenceGenerateRequest, SentenceGenerateResponse
+from ...schemas import (
+    SentenceGenerateRequest,
+    SentenceGenerateResponse,
+    SentenceRetrieveRequest,
+    SentenceRetrieveResponse,
+)
 from ...services import sentence as sentence_service
 from ..deps import get_current_user
 
@@ -29,3 +34,26 @@ async def generate_sentences(
     user: dict = Depends(get_current_user),
 ) -> SentenceGenerateResponse:
     return await sentence_service.generate_sentences(body)
+
+
+@router.post(
+    "/retrieve",
+    response_model=SentenceRetrieveResponse,
+    summary="从知识库检索英语句子",
+    description=(
+        "不调用大模型生成句子，直接从知识库按主题、难度过滤返回已有句子。"
+        "不传 query 时随机返回；传入 query 时使用 embedding 做向量近邻排序（仅调用 embedding，不调用对话生成模型）。"
+        "可作为句子生成的快速或兜底接口。需要登录后的 access_token。"
+    ),
+    responses={
+        401: {"description": "未提供 token 或 access_token 无效/已过期"},
+        422: {"description": "请求参数校验失败"},
+        502: {"description": "embedding 服务调用失败"},
+        503: {"description": "大模型服务未配置（仅传入 query 时需要）"},
+    },
+)
+async def retrieve_sentences(
+    body: SentenceRetrieveRequest,
+    user: dict = Depends(get_current_user),
+) -> SentenceRetrieveResponse:
+    return await sentence_service.retrieve_sentences(body)

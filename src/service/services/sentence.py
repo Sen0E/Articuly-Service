@@ -15,9 +15,12 @@ from ..core import config, llm
 from ..core.llm import LlmError
 from ..repositories import sentence as sentence_repository
 from ..schemas import (
+    RetrievedSentenceOut,
     SentenceGenerateRequest,
     SentenceGenerateResponse,
     SentenceOut,
+    SentenceRetrieveRequest,
+    SentenceRetrieveResponse,
 )
 from .errors import ServiceError
 
@@ -62,6 +65,42 @@ _ANCHOR_WORDS = [
 ]
 
 _MAX_ATTEMPTS = 3
+
+_DIFFICULTY_SPECS = {
+    "low": {
+        "label": "低",
+        "min_words": 4,
+        "max_words": 8,
+        "structure": "以简单句为主（主谓宾或主系表），不使用复杂从句",
+        "vocab": "基础高频词汇（CEFR A1-A2）",
+        "emotion": "全句保持单一、明确的基础情绪/语气（如 [happy]、[sad]、[calm]、[curious]），使用 1 个情绪/语气方括号标记",
+        "prosody": "语速整体平稳，在自然位置使用 1 处简单停顿 [break] 或轻量语速标签（<slow> 或 <fast> 二选一）",
+        "min_markers": 2,
+        "max_markers": 3,
+    },
+    "medium": {
+        "label": "中",
+        "min_words": 9,
+        "max_words": 16,
+        "structure": "以简单句和并列句为主，可使用 1 个常见从句或介词短语扩展",
+        "vocab": "常用进阶词汇（CEFR B1）",
+        "emotion": "使用 1-2 个较细腻的情绪/语气标记（如 [excited]、[worried]、[slightly sad]、[in a hurry tone]），情绪自然贴合语境",
+        "prosody": "句内安排 1-2 处语速或停顿变化（如 <fast>/<slow> 与 [break] 组合），并可使用 1 处重音标签 <stress>/<emphasis>",
+        "min_markers": 3,
+        "max_markers": 4,
+    },
+    "high": {
+        "label": "高",
+        "min_words": 17,
+        "max_words": 26,
+        "structure": "使用复合句或并列复合句，可包含从句、非谓语结构、插入语等，逻辑层次更丰富",
+        "vocab": "较高级词汇与地道表达（CEFR B2-C1）",
+        "emotion": "使用 1-2 个更有层次的情绪/语气标记，并允许句内出现情绪或语气转折（如 [surprised] ... [determined] ...）",
+        "prosody": "句内明确设计 2-3 处语速变化（<fast>/<slow>）、停顿（[break]/[long-break]）和重音（<stress>/<emphasis>），节奏层次明显",
+        "min_markers": 4,
+        "max_markers": 6,
+    },
+}
 
 _SCOPED_TAGS = ("whisper", "emphasis", "soft", "fast", "slow", "stress", "forceful")
 _SCOPED_TAG_RE = re.compile(r"<\/?(?:" + "|".join(_SCOPED_TAGS) + r")>", re.IGNORECASE)
@@ -143,14 +182,28 @@ def _weighted_order(candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _difficulty_guidance(difficulty: str) -> str:
-    value = difficulty.strip().lower()
-    if value in {"beginner", "easy", "初级", "入门", "a1", "a2"}:
-        return "初级：使用简单常用词汇和短句，以一般现在时、一般过去时等基础时态为主"
-    if value in {"intermediate", "medium", "中级", "b1", "b2"}:
-        return "中级：使用中等难度词汇，句式适当丰富，包含常见从句和时态"
-    if value in {"advanced", "hard", "高级", "c1", "c2"}:
-        return "高级：使用较高级词汇和复杂句式，表达地道自然"
-    return f"按给定难度（{difficulty}）控制词汇和句式复杂度"
+    spec = _DIFFICULTY_SPECS[difficulty]
+    return (
+        f"难度档位：{spec['label']}（{difficulty}）\n"
+        f"- 句子长度：{spec['min_words']}-{spec['max_words']} 个英文单词（不含语音标注）\n"
+        f"- 句式结构：{spec['structure']}\n"
+        f"- 词汇难度：{spec['vocab']}\n"
+        f"- 情感/语气：{spec['emotion']}\n"
+        f"- 语速与标注：{spec['prosody']}；全句标注总数 {spec['min_markers']}-{spec['max_markers']} 处"
+    )
+
+
+def _english_word_count(text: str) -> int:
+    plain = _strip_tts_markup(text)
+    return len(re.findall(r"[A-Za-z]+(?:['’][A-Za-z]+)?", plain))
+
+
+def _marker_count(text: str) -> int:
+    bracket_count = len(_BRACKET_MARKER_RE.findall(text))
+    scoped_count = len(
+        re.findall(r"<(?:" + "|".join(_SCOPED_TAGS) + r")>", text, re.IGNORECASE)
+    )
+    return bracket_count + scoped_count
 
 
 def _build_messages(
@@ -169,7 +222,8 @@ def _build_messages(
     system_prompt = f"""[RD: Related to {domain}; session={session}]
 你是英语学习内容生成助手。请生成英语例句候选，供后续按概率采样。
 主题：{topic}
-难度：{difficulty}（{guidance}）
+难度：{difficulty}
+{guidance}
 
 请生成 {candidate_count} 个候选句子，并遵守以下多样性约束：
 1. 任意两个句子不得共享超过 2 个实词（主题词除外）。
@@ -181,8 +235,8 @@ def _build_messages(
    - 方括号方向标记（可放在句子任意位置，按需描述情绪、语气、停顿等）：如 [happy]、[excited]、[calm]、[curious]、[confident]、[surprised]、[sad]、[worried]、[grateful]、[whispering]、[soft tone]、[in a hurry tone]、[laughing]、[emphasis] 等，也支持自然语言描述如 [slightly sad]；
    - 停顿可在词语或意群之间使用 [break]（短停顿）或 [long-break]（长停顿）；
    - 成对作用域标签（只改变被包裹词句的读法）：<whisper>...</whisper>、<emphasis>...</emphasis>、<soft>...</soft>、<fast>...</fast>、<slow>...</slow>、<stress>...</stress>、<forceful>...</forceful>；可用这些标签标注语速快慢、重音和局部语气；
-   - 每个句子至少包含 2 处标注，且至少有 1 处位于非句首的句子内部；必须包含至少一种语速、停顿或重音变化标注；
-   - 所有配对标签必须成对闭合，标注数量 2-4 个为宜，不要堆叠，不能破坏英文句子的语法正确性和自然度；
+   - 每个句子至少有 1 处位于非句首的句子内部标注；必须包含至少一种语速、停顿或重音变化标注；
+   - 所有配对标签必须成对闭合；标注总数和情感/语速标准严格按上方难度档位要求执行，标注不要堆叠，不能破坏英文句子的语法正确性和自然度；
    - 示例："[curious] Does your school library <emphasis>open</emphasis> before <stress>eight</stress> [break] in the morning?"、"[calm] We <slow>do not have art lessons</slow> [break] on Friday afternoon."、"[excited] I <fast>finished my homework</fast> [break] <stress>before</stress> dinner."
 7. 为每个候选给出你估计它被生成的概率 probability（0-1）。
 8. translation 字段填写不带标注的中文翻译，不要把 [happy]、[break]、<stress> 等标注写进 translation。
@@ -202,7 +256,7 @@ def _build_messages(
     ]
 
 
-def _parse_candidates(content: str) -> list[dict[str, Any]]:
+def _parse_candidates(content: str, difficulty: str) -> list[dict[str, Any]]:
     text = content.strip()
     if text.startswith("```"):
         lines = text.splitlines()
@@ -221,6 +275,7 @@ def _parse_candidates(content: str) -> list[dict[str, Any]]:
             "大模型返回内容格式异常",
         )
 
+    spec = _DIFFICULTY_SPECS[difficulty]
     candidates: list[dict[str, Any]] = []
     seen_hashes: set[bytes] = set()
     for candidate in parsed.candidates:
@@ -233,6 +288,12 @@ def _parse_candidates(content: str) -> list[dict[str, Any]]:
             or not _has_internal_tts_markup(sentence)
             or not _scoped_tags_balanced(sentence)
         ):
+            continue
+        word_count = _english_word_count(sentence)
+        if not (spec["min_words"] <= word_count <= spec["max_words"]):
+            continue
+        marker_count = _marker_count(sentence)
+        if not (spec["min_markers"] <= marker_count <= spec["max_markers"]):
             continue
         sentence_hash = _hash_sentence(sentence)
         if sentence_hash in seen_hashes:
@@ -259,7 +320,7 @@ async def generate_sentences(
         )
 
     topic = request.topic.strip()
-    difficulty = request.difficulty.strip()
+    difficulty = request.difficulty.value
     if not topic or not difficulty:
         raise ServiceError(status.HTTP_400_BAD_REQUEST, "topic 和 difficulty 不能为空")
 
@@ -300,7 +361,7 @@ async def generate_sentences(
                 "大模型服务调用失败",
             )
 
-        candidates = _parse_candidates(result.content)
+        candidates = _parse_candidates(result.content, difficulty)
         candidates = [
             item for item in candidates if item["hash"] not in collected_hashes
         ]
@@ -409,4 +470,59 @@ async def generate_sentences(
         topic=topic,
         difficulty=difficulty,
         sentences=collected[:count],
+    )
+
+
+async def retrieve_sentences(
+    request: SentenceRetrieveRequest,
+) -> SentenceRetrieveResponse:
+    topic = request.topic.strip() if request.topic else None
+    difficulty = request.difficulty.value if request.difficulty else None
+    query = request.query.strip() if request.query else None
+
+    embedding = None
+    if query:
+        if not llm.is_configured():
+            raise ServiceError(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "大模型服务未配置",
+            )
+        try:
+            embeddings = await llm.create_embeddings(
+                [query],
+                timeout=config.LLM_SENTENCE_TIMEOUT_SECONDS,
+            )
+        except LlmError:
+            raise ServiceError(
+                status.HTTP_502_BAD_GATEWAY,
+                "大模型 embedding 服务调用失败",
+            )
+        if not embeddings:
+            raise ServiceError(
+                status.HTTP_502_BAD_GATEWAY,
+                "embedding 返回为空",
+            )
+        embedding = embeddings[0]
+
+    with db.connect() as conn:
+        rows = sentence_repository.retrieve(
+            conn,
+            topic,
+            difficulty,
+            embedding,
+            request.limit,
+        )
+
+    return SentenceRetrieveResponse(
+        sentences=[
+            RetrievedSentenceOut(
+                id=row["id"],
+                topic=row["topic"],
+                difficulty=row["difficulty"],
+                sentence=row["sentence"],
+                translation=row["translation"],
+                distance=row.get("distance"),
+            )
+            for row in rows
+        ]
     )

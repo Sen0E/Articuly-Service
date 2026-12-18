@@ -18,9 +18,13 @@ from .feedback import (
     SpeechFeedbackResponse,
 )
 from .sentence import (
+    RetrievedSentenceOut,
+    SentenceDifficulty,
     SentenceGenerateRequest,
     SentenceGenerateResponse,
     SentenceOut,
+    SentenceRetrieveRequest,
+    SentenceRetrieveResponse,
 )
 from .tts import TtsRequest
 
@@ -31,9 +35,13 @@ __all__ = [
     "RefreshRequest",
     "RegisterRequest",
     "SendCodeRequest",
+    "RetrievedSentenceOut",
+    "SentenceDifficulty",
     "SentenceGenerateRequest",
     "SentenceGenerateResponse",
     "SentenceOut",
+    "SentenceRetrieveRequest",
+    "SentenceRetrieveResponse",
     "SpeechEvaluationResponse",
     "SpeechFeedbackRequest",
     "SpeechFeedbackResponse",
