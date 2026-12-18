@@ -1022,12 +1022,12 @@
           "sentence": {
             "type": "string",
             "title": "Sentence",
-            "description": "英文句子"
+            "description": "英文句子，包含 Fish Audio S3 Pro 语音标注；标注可出现在句首或句子内部任意位置，如 [happy]、[break]、<fast>...</fast>、<stress>...</stress> 等，可直接传给 /tts 接口"
           },
           "translation": {
             "type": "string",
             "title": "Translation",
-            "description": "中文翻译"
+            "description": "中文翻译（不含语音标注）"
           }
         },
         "type": "object",
@@ -1035,7 +1035,13 @@
           "sentence",
           "translation"
         ],
-        "title": "SentenceOut"
+        "title": "SentenceOut",
+        "examples": [
+          {
+            "sentence": "[excited] I <fast>finally passed</fast> my driving test [break] <stress>this morning</stress>!",
+            "translation": "我今天上午终于通过了驾驶考试！"
+          }
+        ]
       },
       "SpeechEvaluationResponse": {
         "properties": {
@@ -1280,7 +1286,7 @@
             "maxLength": 5000,
             "minLength": 1,
             "title": "Text",
-            "description": "要合成语音的文本"
+            "description": "要合成语音的文本，支持 Fish Audio S3 Pro 标注（如 [happy]）"
           },
           "reference_id": {
             "anyOf": [

@@ -644,7 +644,7 @@ curl -N -X POST "$BASE/speech/feedback/stream" \
 
 `POST /sentences/generate`
 
-根据主题、难度和数量调用大模型生成英语句子及中文翻译，用于业务中的随机句子功能。需要 JWT 鉴权。
+根据主题、难度和数量调用大模型生成英语句子及中文翻译，用于业务中的随机句子功能。生成的英文句子会直接包含 Fish Audio S3 Pro 官方支持的语音标注，标注可出现在句首或句子内部任意位置：方括号方向标记（如 `[happy]`、`[whispering]`、`[break]`、`[long-break]`、`[emphasis]` 等，也支持 `[slightly sad]` 这类自然语言描述），以及成对作用域标签（`<whisper>`、`<emphasis>`、`<soft>`、`<fast>`、`<slow>`、`<stress>`、`<forceful>`）；可直接传给 `/tts` 或 `/tts/stream` 接口。需要 JWT 鉴权。
 
 请求体：
 
@@ -671,11 +671,11 @@ curl -X POST "$BASE/sentences/generate" \
   "difficulty": "A2",
   "sentences": [
     {
-      "sentence": "The luggage is checked by a security officer.",
+      "sentence": "[calm] The luggage <emphasis>is checked</emphasis> [break] by a security officer.",
       "translation": "行李由一名安保人员检查。"
     },
     {
-      "sentence": "Show your ticket to the clerk.",
+      "sentence": "[in a hurry tone] Show your ticket <fast>to the clerk</fast> [break] <stress>right now</stress>.",
       "translation": "把你的票给工作人员看。"
     }
   ]
@@ -697,7 +697,8 @@ curl -X POST "$BASE/sentences/generate" \
 - 提示词中加入可检查的多样性约束：任意两句共享实词不超过 2 个、句首结构不同、禁用高频模板等。
 - 使用 Verbalized Sampling：让模型返回多于请求数量的候选句子及各自 `probability`，服务端按概率加权采样。
 - 解码参数单独配置：`temperature`、`top_p`、`presence_penalty`、`frequency_penalty`。
-- 生成后去重：文本归一化后计算 SHA256 精确哈希，再通过 embedding 计算余弦距离；在同一事务内使用 `pg_advisory_xact_lock` 按 `topic+difficulty` 串行化“近邻查询 + INSERT”。命中完全重复或语义距离小于阈值时不写入；数量不足时复用已有句子补齐。
+- 生成的英文句子必须携带 Fish Audio 官方支持的语音标注（方括号方向标记和成对作用域标签均可使用）；标注可出现在句子任意位置，且每句至少包含一处语速/停顿/重音等句内标注；中文翻译不包含标注；
+- 生成后去重：去除语音标注后进行文本归一化，计算 SHA256 精确哈希，再通过 embedding 计算余弦距离；在同一事务内使用 `pg_advisory_xact_lock` 按 `topic+difficulty` 串行化“近邻查询 + INSERT”。命中完全重复或语义距离小于阈值时不写入；数量不足时复用已有句子补齐。
 - 数据库启用 pgvector 时使用 `VECTOR(维度)` 和 HNSW 索引；未安装 pgvector 时自动回退为 `DOUBLE PRECISION[]` 存储并在事务内计算余弦距离，语义一致。
 
 相关环境变量：
@@ -718,7 +719,7 @@ curl -X POST "$BASE/sentences/generate" \
 
 ## 10. 文字转语音
 
-使用 Fish Audio 将文本转换为语音。两个接口都需要 JWT 鉴权，模型由服务端环境变量 `FISH_TTS_MODEL` 配置（默认 `s3-pro-free`）。
+使用 Fish Audio 将文本转换为语音。两个接口都需要 JWT 鉴权，模型由服务端环境变量 `FISH_TTS_MODEL` 配置（默认 `s3-pro-free`）。`text` 支持 S3 Pro 的语音标注语法，例如 `[happy]`、`[whispering]` 等方括号情绪/语气标记，以及 `<emphasis>...</emphasis>`、`<whisper>...</whisper>` 等配对标签。
 
 ### 10.1 非流式合成
 
