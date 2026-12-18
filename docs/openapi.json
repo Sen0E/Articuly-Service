@@ -484,6 +484,55 @@
         ]
       }
     },
+    "/sentences/retrieve": {
+      "post": {
+        "tags": [
+          "sentences"
+        ],
+        "summary": "从知识库检索英语句子",
+        "description": "不调用大模型生成句子，直接从知识库按主题、难度过滤返回已有句子。不传 query 时随机返回；传入 query 时使用 embedding 做向量近邻排序（仅调用 embedding，不调用对话生成模型）。可作为句子生成的快速或兜底接口。需要登录后的 access_token。",
+        "operationId": "retrieve_sentences_sentences_retrieve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentenceRetrieveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentenceRetrieveResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未提供 token 或 access_token 无效/已过期"
+          },
+          "422": {
+            "description": "请求参数校验失败"
+          },
+          "502": {
+            "description": "embedding 服务调用失败"
+          },
+          "503": {
+            "description": "大模型服务未配置（仅传入 query 时需要）"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/tts": {
       "post": {
         "tags": [
@@ -929,6 +978,62 @@
           }
         ]
       },
+      "RetrievedSentenceOut": {
+        "properties": {
+          "sentence": {
+            "type": "string",
+            "title": "Sentence",
+            "description": "英文句子，包含 Fish Audio S3 Pro 语音标注；标注可出现在句首或句子内部任意位置，如 [happy]、[break]、<fast>...</fast>、<stress>...</stress> 等，可直接传给 /tts 接口"
+          },
+          "translation": {
+            "type": "string",
+            "title": "Translation",
+            "description": "中文翻译（不含语音标注）"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "句子 ID"
+          },
+          "topic": {
+            "type": "string",
+            "title": "Topic",
+            "description": "主题"
+          },
+          "difficulty": {
+            "type": "string",
+            "title": "Difficulty",
+            "description": "难度：low / medium / high"
+          },
+          "distance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance",
+            "description": "与 query 的余弦距离，越小越相似；未传 query 时为 null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sentence",
+          "translation",
+          "id",
+          "topic",
+          "difficulty"
+        ],
+        "title": "RetrievedSentenceOut",
+        "examples": [
+          {
+            "sentence": "[excited] I <fast>finally passed</fast> my driving test [break] <stress>this morning</stress>!",
+            "translation": "我今天上午终于通过了驾驶考试！"
+          }
+        ]
+      },
       "SendCodeRequest": {
         "properties": {
           "email": {
@@ -949,6 +1054,15 @@
           }
         ]
       },
+      "SentenceDifficulty": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "title": "SentenceDifficulty"
+      },
       "SentenceGenerateRequest": {
         "properties": {
           "topic": {
@@ -959,12 +1073,9 @@
             "description": "句子主题或场景，如 airport check-in、cooking、校园生活"
           },
           "difficulty": {
-            "type": "string",
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Difficulty",
-            "description": "难度，如 beginner/intermediate/advanced 或 CEFR A1-C2",
-            "default": "beginner"
+            "$ref": "#/components/schemas/SentenceDifficulty",
+            "description": "难度：low（低）/ medium（中）/ high（高）；也兼容输入 低/中/高。低：4-8 个英文单词、简单句、单一基础情绪、2-3 处标注；中：9-16 个英文单词、并列句/常见从句、1-2 个较细腻情绪、3-4 处标注；高：17-26 个英文单词、复合句、2-3 处语速/停顿/重音变化、4-6 处标注",
+            "default": "low"
           },
           "count": {
             "type": "integer",
@@ -983,7 +1094,7 @@
         "examples": [
           {
             "count": 5,
-            "difficulty": "A2",
+            "difficulty": "low",
             "topic": "airport check-in"
           }
         ]
@@ -998,7 +1109,7 @@
           "difficulty": {
             "type": "string",
             "title": "Difficulty",
-            "description": "难度"
+            "description": "难度：low / medium / high"
           },
           "sentences": {
             "items": {
@@ -1042,6 +1153,84 @@
             "translation": "我今天上午终于通过了驾驶考试！"
           }
         ]
+      },
+      "SentenceRetrieveRequest": {
+        "properties": {
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic",
+            "description": "按主题过滤，不传则不过滤"
+          },
+          "difficulty": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SentenceDifficulty"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "按难度过滤：low / medium / high（兼容 低 / 中 / 高），不传则不过滤"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query",
+            "description": "可选检索文本；传入时用 embedding 做向量近邻排序，不传则随机返回库中句子"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "返回数量，1-20，默认 5",
+            "default": 5
+          }
+        },
+        "type": "object",
+        "title": "SentenceRetrieveRequest",
+        "examples": [
+          {
+            "difficulty": "low",
+            "limit": 5,
+            "query": "opening the window",
+            "topic": "daily life"
+          }
+        ]
+      },
+      "SentenceRetrieveResponse": {
+        "properties": {
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievedSentenceOut"
+            },
+            "type": "array",
+            "title": "Sentences",
+            "description": "检索到的句子列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sentences"
+        ],
+        "title": "SentenceRetrieveResponse"
       },
       "SpeechEvaluationResponse": {
         "properties": {

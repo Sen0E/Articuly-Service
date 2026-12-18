@@ -651,7 +651,7 @@ curl -N -X POST "$BASE/speech/feedback/stream" \
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | topic | string | 是 | 主题或场景，如 `airport check-in`、`cooking`、`校园生活` |
-| difficulty | string | 否 | 难度，默认 `beginner`；支持 `beginner/intermediate/advanced`、`A1-C2` 等 |
+| difficulty | string | 否 | 难度，默认 `low`；仅支持 `low`（低）、`medium`（中）、`high`（高），也兼容中文 `低`、`中`、`高` |
 | count | int | 否 | 生成数量，默认 `5`，范围 1-10 |
 
 请求示例：
@@ -660,15 +660,28 @@ curl -N -X POST "$BASE/speech/feedback/stream" \
 curl -X POST "$BASE/sentences/generate" \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"topic":"airport check-in","difficulty":"A2","count":3}'
+  -d '{"topic":"airport check-in","difficulty":"low","count":3}'
 ```
+
+难度标准：
+
+| 维度 | low（低） | medium（中） | high（高） |
+|---|---|---|---|
+| 句子长度 | 4-8 个英文单词（不含标注） | 9-16 个英文单词 | 17-26 个英文单词 |
+| 句式结构 | 简单句为主（主谓宾/主系表），不使用复杂从句 | 简单句和并列句为主，可使用 1 个常见从句或介词短语 | 复合句或并列复合句，可包含从句、非谓语结构、插入语等 |
+| 词汇难度 | 基础高频词汇（CEFR A1-A2） | 常用进阶词汇（CEFR B1） | 较高级词汇与地道表达（CEFR B2-C1） |
+| 情感/语气 | 单一基础情绪/语气，1 个情绪/语气方括号标记 | 1-2 个较细腻的情绪/语气标记 | 1-2 个更有层次的情绪/语气标记，允许句内情绪/语气转折 |
+| 语速与停顿 | 语速平稳，1 处简单停顿 `[break]` 或轻量语速标签（`<slow>` / `<fast>` 二选一） | 1-2 处语速或停顿变化，可加 1 处重音标签 `<stress>` / `<emphasis>` | 2-3 处语速变化、停顿和重音设计，节奏层次明显 |
+| 标注总数 | 2-3 处 | 3-4 处 | 4-6 处 |
+
+所有难度均要求：每句有语音标注、至少 1 处非句首的句内标注、至少一种语速/停顿/重音变化标注、配对标签成对闭合；服务端会按上述字数和标注数量标准校验候选句子。
 
 响应 `200`：
 
 ```json
 {
   "topic": "airport check-in",
-  "difficulty": "A2",
+  "difficulty": "low",
   "sentences": [
     {
       "sentence": "[calm] The luggage <emphasis>is checked</emphasis> [break] by a security officer.",
@@ -779,6 +792,68 @@ curl -N -X POST "$BASE/tts/stream" \
 | FISH_TTS_MODEL | `s3-pro-free` | TTS 模型 |
 | FISH_REFERENCE_ID | `933563129e564b19a115bedd57b7406a` | 默认参考音色 ID |
 | FISH_TIMEOUT_SECONDS | `60` | Fish Audio 请求超时（秒） |
+
+---
+
+## 11. 知识库句子检索
+
+`POST /sentences/retrieve`
+
+不调用大模型生成新句子，直接从 PostgreSQL 知识库 `sentences` 表中按主题、难度检索并返回已有句子，可作为句子生成的快速或兜底接口。需要 JWT 鉴权。
+
+请求体：
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| topic | string | 否 | 按主题过滤，不传则不过滤 |
+| difficulty | string | 否 | 按难度过滤：`low` / `medium` / `high`（兼容 低 / 中 / 高），不传则不过滤 |
+| query | string | 否 | 检索文本；不传时随机返回库中句子；传入时用 embedding 计算向量近邻并按余弦距离升序返回（只调用 embedding，不调用对话生成模型） |
+| limit | int | 否 | 返回数量，1-20，默认 5 |
+
+请求示例：
+
+```bash
+# 按主题 + 难度随机取句子（不调用任何大模型接口）
+curl -X POST "$BASE/sentences/retrieve" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"topic":"daily life","difficulty":"low","limit":5}'
+
+# 向量语义检索
+curl -X POST "$BASE/sentences/retrieve" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"topic":"daily life","difficulty":"low","query":"opening the window","limit":3}'
+```
+
+响应 `200`：
+
+```json
+{
+  "sentences": [
+    {
+      "id": 31,
+      "topic": "daily life",
+      "difficulty": "low",
+      "sentence": "[excited] <fast>Please open the window</fast> [break] now.",
+      "translation": "请现在把窗户打开。",
+      "distance": 0.1234
+    }
+  ]
+}
+```
+
+- `distance`：与 `query` 的余弦距离，越小越相似；未传 `query` 时为 `null`
+- 无匹配数据时返回 `{"sentences": []}`
+
+错误：
+
+| 状态码 | 说明 |
+|---|---|
+| 401 | 未提供 token 或 access_token 无效/已过期 |
+| 422 | 请求参数校验失败 |
+| 502 | embedding 服务调用失败（仅传入 query 时） |
+| 503 | 大模型服务未配置（仅传入 query 时需要） |
 
 ---
 
