@@ -6,6 +6,7 @@
   - Swagger UI：`/docs`
   - ReDoc：`/redoc`
   - OpenAPI JSON：`/openapi.json`（静态导出见 [openapi.json](./openapi.json)）
+  - 功能测试台：`/test`（浏览器中直接操作登录、语音评测、点评、句子、TTS 和自由对话）
 - 数据格式：除特别说明外，请求与响应均为 `application/json`
 
 ## 鉴权说明
