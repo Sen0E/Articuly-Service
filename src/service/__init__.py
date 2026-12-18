@@ -1,2 +1,5 @@
+import uvicorn
+
+
 def main() -> None:
-    print("Hello from service!")
+    uvicorn.run("service.app:app", host="0.0.0.0", port=8000)

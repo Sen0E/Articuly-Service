@@ -1,0 +1,51 @@
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from . import db
+from .api.routes import auth, health, users
+from .services.errors import ServiceError
+
+logger = logging.getLogger(__name__)
+
+tags_metadata = [
+    {"name": "health", "description": "服务与数据库健康检查"},
+    {"name": "auth", "description": "验证码发送、注册、登录与 token 刷新"},
+    {"name": "users", "description": "当前用户信息（需要 JWT 鉴权）"},
+]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    try:
+        db.init_db()
+    except Exception:
+        logger.exception("Database initialization failed")
+    yield
+
+
+app = FastAPI(
+    title="Service API",
+    version="0.1.0",
+    description=(
+        "用户服务 API。注册流程：先调用 `POST /auth/send-code` 发送邮箱验证码，"
+        "再调用 `POST /auth/register` 注册；登录后返回 `access_token` 与 `refresh_token`。"
+        "受保护接口需携带 `Authorization: Bearer <access_token>`。"
+    ),
+    openapi_tags=tags_metadata,
+    lifespan=lifespan,
+)
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(health.router)
+
+
+@app.exception_handler(ServiceError)
+async def service_error_handler(request: Request, exc: ServiceError) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers=exc.headers,
+    )
