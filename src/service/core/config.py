@@ -20,6 +20,12 @@ VERIFICATION_CODE_COOLDOWN_SECONDS = int(
     os.environ.get("VERIFICATION_CODE_COOLDOWN_SECONDS", "60")
 )
 
+SOE_HOST = os.environ.get("SOE_HOST", "soe.cloud.tencent.com")
+SOE_APP_ID = os.environ.get("SOE_APP_ID", "")
+SOE_SECRET_ID = os.environ.get("SOE_SECRET_ID", "")
+SOE_SECRET_KEY = os.environ.get("SOE_SECRET_KEY", "")
+SOE_TIMEOUT_SECONDS = int(os.environ.get("SOE_TIMEOUT_SECONDS", "60"))
+
 
 def get_jwt_secret() -> str:
     secret = os.environ.get("JWT_SECRET_KEY")

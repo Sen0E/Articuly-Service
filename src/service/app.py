@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import db
-from .api.routes import auth, health, users
+from .api.routes import auth, health, speech, users
 from .services.errors import ServiceError
 
 logger = logging.getLogger(__name__)
@@ -14,6 +14,7 @@ tags_metadata = [
     {"name": "health", "description": "服务与数据库健康检查"},
     {"name": "auth", "description": "验证码发送、注册、登录与 token 刷新"},
     {"name": "users", "description": "当前用户信息（需要 JWT 鉴权）"},
+    {"name": "speech", "description": "语音评测（需要 JWT 鉴权）"},
 ]
 
 
@@ -40,6 +41,7 @@ app = FastAPI(
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(health.router)
+app.include_router(speech.router)
 
 
 @app.exception_handler(ServiceError)
