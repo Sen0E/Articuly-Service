@@ -857,6 +857,181 @@ curl -X POST "$BASE/sentences/retrieve" \
 
 ---
 
+## 12. 场景自由对话
+
+自由对话不需要用户自行构造句子，而是选择一个预设场景，由 AI 扮演场景中的角色进行多轮英文对话，并在每轮对话后判断用户是否完成该场景任务。
+
+**存储说明**
+
+- 对话消息保存在 Redis 缓存中，**不写入 PostgreSQL**。
+- 对话采用 24 小时滑动过期：每次发送消息都会刷新 Redis key 的过期时间，超过 24 小时无活动后自动清除。
+- Redis 与 PostgreSQL 使用同一台服务器，默认端口 6379，无密码；服务重启后对话仍可恢复，也支持多 worker 部署。
+- 所有接口都需要 JWT 鉴权。
+
+Redis 相关环境变量：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| REDIS_HOST | 8.137.71.244 | Redis 主机 |
+| REDIS_PORT | 6379 | Redis 端口 |
+| REDIS_DB | 0 | Redis 数据库编号 |
+| REDIS_PASSWORD | 空 | Redis 密码，无密码留空 |
+| REDIS_SOCKET_TIMEOUT_SECONDS | 5 | Redis 连接/读写超时（秒） |
+| CONVERSATION_TTL_HOURS | 24 | 对话滑动过期时间（小时） |
+
+### 12.1 获取预设场景
+
+`GET /conversations/scenarios`
+
+返回每个场景的 `background`（背景）、`ai_role`（AI 角色）、`user_role`（用户角色）、`task`（任务）和 `requirements`（任务完成标准），以及 `opening_message`（AI 开场白）。
+
+```json
+{
+  "scenarios": [
+    {
+      "id": "airport_checkin",
+      "title": "Airport Check-in",
+      "background": "你正在机场准备飞往东京，来到 Sky Airlines 的值机柜台办理手续。",
+      "ai_role": "Airline check-in agent",
+      "user_role": "Passenger",
+      "task": "在值机柜台完成值机，确认行李托运和登机口信息。",
+      "requirements": [
+        "说明目的地或航班信息",
+        "出示护照和机票",
+        "确认是否需要托运行李",
+        "确认登机口或座位信息"
+      ],
+      "opening_message": "Good morning! Welcome to Sky Airlines. May I see your passport and ticket, please?"
+    }
+  ]
+}
+```
+
+### 12.2 创建对话
+
+`POST /conversations`
+
+请求：
+
+```json
+{
+  "scenario_id": "airport_checkin"
+}
+```
+
+响应 `201`：
+
+```json
+{
+  "conversation_id": "conv_xxx",
+  "scenario": {},
+  "messages": [
+    {
+      "role": "assistant",
+      "content": "Good morning! Welcome to Sky Airlines. May I see your passport and ticket, please?",
+      "created_at": "2026-12-18T16:00:00+00:00"
+    }
+  ],
+  "task": {
+    "completed": false,
+    "just_completed": false,
+    "progress": "对话尚未开始",
+    "missing": ["说明目的地或航班信息", "出示护照和机票"],
+    "hint": "可以先阅读场景背景和任务要求，然后开始对话。"
+  },
+  "expires_at": "2026-12-19T16:00:00+00:00"
+}
+```
+
+### 12.3 发送消息
+
+`POST /conversations/{conversation_id}/messages`
+
+请求：
+
+```json
+{
+  "content": "Hi! I'm flying to Tokyo today."
+}
+```
+
+服务端会：
+
+1. 从内存中读取该对话的全部历史消息（受上下文窗口上限约束）；
+2. 调用大模型生成符合角色设定的英文回复；
+3. 对历史对话和本轮回复做任务完成判断；
+4. 把用户消息和 AI 回复追加到内存上下文，并刷新过期时间。
+
+响应 `200`：
+
+```json
+{
+  "conversation_id": "conv_xxx",
+  "reply": {
+    "role": "assistant",
+    "content": "Great! May I see your passport and ticket, please?",
+    "created_at": "2026-12-18T16:01:00+00:00"
+  },
+  "task": {
+    "completed": false,
+    "just_completed": false,
+    "progress": "用户已说明目的地，但还没有出示证件。",
+    "missing": ["出示护照和机票", "确认是否需要托运行李", "确认登机口或座位信息"],
+    "hint": "可以回答：Here is my passport and ticket."
+  },
+  "expires_at": "2026-12-19T16:01:00+00:00"
+}
+```
+
+任务满足全部 `requirements` 后：
+
+```json
+{
+  "task": {
+    "completed": true,
+    "just_completed": true,
+    "progress": "已完成值机，确认了托运行李和登机口信息。",
+    "missing": [],
+    "hint": "任务已完成！你可以继续用英语练习，或结束本次对话。"
+  }
+}
+```
+
+说明：
+- `just_completed` 只在任务从“未完成”变为“已完成”的那一轮为 `true`
+- 任务完成后 `completed` 保持为 `true`，后续继续聊天时不再重复做完成判断
+- 任务判断严格依据用户在对话中实际提供的信息，不会仅因用户声称“完成了”就判定完成
+
+### 12.4 获取对话详情
+
+`GET /conversations/{conversation_id}`
+
+返回场景信息、全部历史消息、任务状态、创建时间、最后活动时间和过期时间，用于客户端刷新或重新进入对话时恢复上下文。
+
+### 12.5 对话列表
+
+`GET /conversations`
+
+返回当前用户未过期的对话列表，按最后活动时间倒序。
+
+### 12.6 结束对话
+
+`DELETE /conversations/{conversation_id}`
+
+主动结束并删除内存中的对话，返回 `204`。
+
+### 12.7 错误
+
+| 状态码 | 说明 |
+|---|---|
+| 401 | 未提供 token 或 access_token 无效/已过期 |
+| 404 | 场景不存在，或对话不存在、已过期、不属于当前用户 |
+| 422 | 请求参数校验失败 |
+| 502 | 大模型角色回复或任务判断调用失败、返回格式异常 |
+| 503 | 大模型服务未配置，或 Redis 会话存储不可用 |
+
+---
+
 ## 典型调用流程
 
 ```bash

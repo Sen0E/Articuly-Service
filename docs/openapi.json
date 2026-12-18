@@ -628,6 +628,262 @@
           }
         ]
       }
+    },
+    "/conversations/scenarios": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "获取预设对话场景",
+        "description": "返回预设场景列表，包含场景背景、AI/用户角色、任务和任务完成标准。",
+        "operationId": "list_scenarios_conversations_scenarios_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/conversations": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "获取当前用户的对话列表",
+        "description": "返回当前用户未过期的 Redis 对话缓存，按最后活动时间倒序。",
+        "operationId": "list_conversations_conversations_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "创建自由对话",
+        "description": "选择一个预设场景创建对话，写入 AI 开场白，并在 Redis 缓存中保存对话上下文。消息不写入数据库，24 小时无活动后自动过期。",
+        "operationId": "create_conversation_conversations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationCreatedResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未提供 token 或 access_token 无效/已过期"
+          },
+          "404": {
+            "description": "场景不存在"
+          },
+          "422": {
+            "description": "请求参数校验失败"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/conversations/{conversation_id}": {
+      "get": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "获取对话详情与上下文",
+        "description": "返回场景、全部历史消息和当前任务状态。",
+        "operationId": "get_conversation_conversations__conversation_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "对话不存在、已过期或不属于当前用户"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "结束并删除对话",
+        "operationId": "delete_conversation_conversations__conversation_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "对话不存在、已过期或不属于当前用户"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conversations/{conversation_id}/messages": {
+      "post": {
+        "tags": [
+          "conversations"
+        ],
+        "summary": "发送消息并获取 AI 回复",
+        "description": "携带场景背景、任务要求和历史上下文调用大模型生成角色回复，并在同一轮对历史对话做任务完成判断，返回任务进度、缺失项和提示。",
+        "operationId": "send_message_conversations__conversation_id__messages_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConversationMessageCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatReplyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "消息内容为空"
+          },
+          "401": {
+            "description": "未提供 token 或 access_token 无效/已过期"
+          },
+          "404": {
+            "description": "对话不存在、已过期或不属于当前用户"
+          },
+          "422": {
+            "description": "请求参数校验失败"
+          },
+          "502": {
+            "description": "大模型或任务判断服务调用失败"
+          },
+          "503": {
+            "description": "大模型服务未配置"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -698,6 +954,280 @@
           "audio"
         ],
         "title": "Body_evaluate_speech_evaluate_post"
+      },
+      "ChatReplyResponse": {
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "title": "Conversation Id",
+            "description": "对话 ID"
+          },
+          "reply": {
+            "$ref": "#/components/schemas/ConversationMessageOut",
+            "description": "AI 回复消息"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskStatusOut",
+            "description": "最新任务判断状态"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At",
+            "description": "刷新后的过期时间"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "reply",
+          "task",
+          "expires_at"
+        ],
+        "title": "ChatReplyResponse"
+      },
+      "ConversationCreateRequest": {
+        "properties": {
+          "scenario_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Scenario Id",
+            "description": "预设场景 ID"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenario_id"
+        ],
+        "title": "ConversationCreateRequest",
+        "examples": [
+          {
+            "scenario_id": "airport_checkin"
+          }
+        ]
+      },
+      "ConversationCreatedResponse": {
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "title": "Conversation Id",
+            "description": "对话 ID"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/ScenarioOut",
+            "description": "场景信息"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationMessageOut"
+            },
+            "type": "array",
+            "title": "Messages",
+            "description": "初始消息列表"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskStatusOut",
+            "description": "任务状态"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At",
+            "description": "过期时间（24 小时无活动后过期）"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "scenario",
+          "messages",
+          "task",
+          "expires_at"
+        ],
+        "title": "ConversationCreatedResponse"
+      },
+      "ConversationDetailResponse": {
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "title": "Conversation Id",
+            "description": "对话 ID"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/ScenarioOut",
+            "description": "场景信息"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationMessageOut"
+            },
+            "type": "array",
+            "title": "Messages",
+            "description": "全部消息历史"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskStatusOut",
+            "description": "任务状态"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "创建时间"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "最后活动时间"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At",
+            "description": "过期时间"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "scenario",
+          "messages",
+          "task",
+          "created_at",
+          "updated_at",
+          "expires_at"
+        ],
+        "title": "ConversationDetailResponse"
+      },
+      "ConversationInfo": {
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "title": "Conversation Id",
+            "description": "对话 ID"
+          },
+          "scenario_id": {
+            "type": "string",
+            "title": "Scenario Id",
+            "description": "场景 ID"
+          },
+          "scenario_title": {
+            "type": "string",
+            "title": "Scenario Title",
+            "description": "场景标题"
+          },
+          "task_completed": {
+            "type": "boolean",
+            "title": "Task Completed",
+            "description": "任务是否已完成"
+          },
+          "message_count": {
+            "type": "integer",
+            "title": "Message Count",
+            "description": "消息条数"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "创建时间"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "最后活动时间"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At",
+            "description": "过期时间"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "scenario_id",
+          "scenario_title",
+          "task_completed",
+          "message_count",
+          "created_at",
+          "updated_at",
+          "expires_at"
+        ],
+        "title": "ConversationInfo"
+      },
+      "ConversationListResponse": {
+        "properties": {
+          "conversations": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationInfo"
+            },
+            "type": "array",
+            "title": "Conversations",
+            "description": "当前用户未过期的对话"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversations"
+        ],
+        "title": "ConversationListResponse"
+      },
+      "ConversationMessageCreateRequest": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Content",
+            "description": "用户发送的消息内容"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "ConversationMessageCreateRequest",
+        "examples": [
+          {
+            "content": "Hi! I'm flying to Tokyo today."
+          }
+        ]
+      },
+      "ConversationMessageOut": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "description": "消息角色"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "消息内容"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "消息时间"
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "content",
+          "created_at"
+        ],
+        "title": "ConversationMessageOut"
       },
       "CorrectionItem": {
         "properties": {
@@ -1033,6 +1563,82 @@
             "translation": "我今天上午终于通过了驾驶考试！"
           }
         ]
+      },
+      "ScenarioListResponse": {
+        "properties": {
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioOut"
+            },
+            "type": "array",
+            "title": "Scenarios",
+            "description": "预设场景列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scenarios"
+        ],
+        "title": "ScenarioListResponse"
+      },
+      "ScenarioOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "场景 ID"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "场景标题"
+          },
+          "background": {
+            "type": "string",
+            "title": "Background",
+            "description": "场景背景"
+          },
+          "ai_role": {
+            "type": "string",
+            "title": "Ai Role",
+            "description": "AI 扮演的角色"
+          },
+          "user_role": {
+            "type": "string",
+            "title": "User Role",
+            "description": "用户扮演的角色"
+          },
+          "task": {
+            "type": "string",
+            "title": "Task",
+            "description": "用户需要完成的任务"
+          },
+          "requirements": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Requirements",
+            "description": "任务完成标准"
+          },
+          "opening_message": {
+            "type": "string",
+            "title": "Opening Message",
+            "description": "AI 开场白"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "background",
+          "ai_role",
+          "user_role",
+          "task",
+          "requirements",
+          "opening_message"
+        ],
+        "title": "ScenarioOut"
       },
       "SendCodeRequest": {
         "properties": {
@@ -1395,6 +2001,46 @@
           }
         ]
       },
+      "TaskStatusOut": {
+        "properties": {
+          "completed": {
+            "type": "boolean",
+            "title": "Completed",
+            "description": "任务是否已完成"
+          },
+          "just_completed": {
+            "type": "boolean",
+            "title": "Just Completed",
+            "description": "是否在最近一轮刚刚从未完成变为完成",
+            "default": false
+          },
+          "progress": {
+            "type": "string",
+            "title": "Progress",
+            "description": "当前任务进度说明"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "尚未满足的任务要求"
+          },
+          "hint": {
+            "type": "string",
+            "title": "Hint",
+            "description": "下一步提示；任务完成时为完成提示"
+          }
+        },
+        "type": "object",
+        "required": [
+          "completed",
+          "progress",
+          "hint"
+        ],
+        "title": "TaskStatusOut"
+      },
       "TextMode": {
         "type": "integer",
         "enum": [
@@ -1720,6 +2366,10 @@
     {
       "name": "tts",
       "description": "文字转语音（需要 JWT 鉴权）"
+    },
+    {
+      "name": "conversations",
+      "description": "场景自由对话（需要 JWT 鉴权）"
     }
   ]
 }
