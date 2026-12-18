@@ -1,8 +1,10 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import db
 from .core.redis import close_redis
@@ -62,6 +64,19 @@ app.include_router(feedback.router)
 app.include_router(sentences.router)
 app.include_router(tts.router)
 app.include_router(conversation.router)
+
+_static_dir = Path(__file__).parent / "static"
+app.mount("/test-assets", StaticFiles(directory=_static_dir), name="test-assets")
+
+
+@app.get("/", include_in_schema=False)
+async def root() -> RedirectResponse:
+    return RedirectResponse(url="/test")
+
+
+@app.get("/test", include_in_schema=False)
+async def test_page() -> FileResponse:
+    return FileResponse(_static_dir / "test.html")
 
 
 @app.exception_handler(ServiceError)

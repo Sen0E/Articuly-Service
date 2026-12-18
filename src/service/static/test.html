@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Service 功能测试台</title>
+  <link rel="stylesheet" href="/test-assets/test.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">S</div>
+      <div>
+        <h1>Service 功能测试台</h1>
+        <p>登录、语音评测、大模型点评、句子生成与检索、TTS、自由对话</p>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <button id="health-badge" class="badge badge-muted" type="button" title="点击重新检查">服务检查中</button>
+      <span id="user-badge" class="badge badge-muted">未登录</span>
+      <a class="btn btn-ghost btn-sm" href="/docs" target="_blank" rel="noopener">API 文档</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <nav class="tabs" aria-label="功能导航">
+      <button class="tab-btn active" data-tab="auth" type="button">登录与用户</button>
+      <button class="tab-btn" data-tab="speech" type="button">语音评测</button>
+      <button class="tab-btn" data-tab="feedback" type="button">大模型点评</button>
+      <button class="tab-btn" data-tab="sentences" type="button">句子生成</button>
+      <button class="tab-btn" data-tab="retrieve" type="button">知识库检索</button>
+      <button class="tab-btn" data-tab="tts" type="button">文字转语音</button>
+      <button class="tab-btn" data-tab="conversation" type="button">场景自由对话</button>
+      <p class="nav-note">页面直接调用服务真实接口，用于验证完整业务流程。</p>
+    </nav>
+
+    <section class="content">
+      <!-- 登录与用户 -->
+      <section id="tab-auth" class="tab-panel active">
+        <div class="panel-heading">
+          <h2>登录与用户</h2>
+          <p>先发送邮箱验证码并注册，再登录获取 JWT；登录后其余功能页面才能使用。</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>注册 / 登录</h3>
+            <div class="field">
+              <label for="auth-email">邮箱</label>
+              <input id="auth-email" type="email" autocomplete="username" placeholder="you@example.com">
+            </div>
+            <div class="field">
+              <label for="auth-password">密码（至少 8 位）</label>
+              <input id="auth-password" type="password" autocomplete="current-password" placeholder="password123">
+            </div>
+            <div class="field-row">
+              <div class="field grow">
+                <label for="auth-code">邮箱验证码</label>
+                <input id="auth-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码">
+              </div>
+              <button id="btn-send-code" class="btn btn-secondary" type="button">发送验证码</button>
+            </div>
+            <p class="hint">发送验证码会真实发送邮件；10 分钟内有效，同一邮箱 60 秒内只能发送一次。</p>
+            <div class="btn-row">
+              <button id="btn-register" class="btn btn-primary" type="button">注册</button>
+              <button id="btn-login" class="btn btn-primary" type="button">登录</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>当前登录状态</h3>
+            <div id="auth-status" class="status-box">尚未登录</div>
+            <div class="btn-row">
+              <button id="btn-me" class="btn btn-secondary" type="button">获取当前用户</button>
+              <button id="btn-refresh" class="btn btn-secondary" type="button">刷新 Token</button>
+              <button id="btn-logout" class="btn btn-ghost" type="button">退出登录</button>
+            </div>
+            <details class="raw">
+              <summary>最近一次认证结果</summary>
+              <pre id="auth-raw" class="code-block">暂无</pre>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <!-- 语音评测 -->
+      <section id="tab-speech" class="tab-panel">
+        <div class="panel-heading">
+          <h2>语音评测</h2>
+          <p>上传音频并填写参考文本，调用腾讯云智聆口语评测，查看评分和单词明细。</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>提交评测</h3>
+            <div class="field">
+              <label for="speech-audio">音频文件</label>
+              <input id="speech-audio" type="file" accept=".pcm,.wav,.mp3,.speex,audio/*">
+              <div id="speech-file-name" class="hint">未选择文件</div>
+              <button id="btn-use-last-tts" class="btn btn-ghost btn-sm hidden" type="button">使用刚才 TTS 生成的音频</button>
+            </div>
+            <div class="field">
+              <label for="speech-ref-text">参考文本 ref_text</label>
+              <textarea id="speech-ref-text" rows="3" placeholder="输入音频对应的英文或中文文本">Hello! I am ready to learn English today.</textarea>
+            </div>
+            <div class="field-row">
+              <div class="field grow">
+                <label for="speech-engine">引擎</label>
+                <select id="speech-engine">
+                  <option value="16k_en">16k_en 英文</option>
+                  <option value="16k_zh">16k_zh 中文</option>
+                </select>
+              </div>
+              <div class="field grow">
+                <label for="speech-mode">评测模式 eval_mode</label>
+                <select id="speech-mode">
+                  <option value="0">0 单词/单字</option>
+                  <option value="1" selected>1 句子</option>
+                  <option value="2">2 段落</option>
+                  <option value="3">3 自由说</option>
+                  <option value="4">4 单词音素纠错</option>
+                  <option value="5">5 情景评测</option>
+                  <option value="6">6 句子多分支</option>
+                  <option value="7">7 单词实时</option>
+                  <option value="8">8 拼音评测</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field grow">
+                <label for="speech-text-mode">文本模式</label>
+                <select id="speech-text-mode">
+                  <option value="0">0 普通文本</option>
+                  <option value="1">1 音素结构文本</option>
+                </select>
+              </div>
+              <div class="field grow">
+                <label for="speech-format">音频格式</label>
+                <select id="speech-format">
+                  <option value="">按文件后缀推断</option>
+                  <option value="0">0 pcm</option>
+                  <option value="1">1 wav</option>
+                  <option value="2">2 mp3</option>
+                  <option value="4">4 speex</option>
+                </select>
+              </div>
+              <div class="field narrow">
+                <label for="speech-score-coeff">苛刻指数</label>
+                <input id="speech-score-coeff" type="number" min="1" max="4" step="0.1" value="1">
+              </div>
+            </div>
+            <div class="field">
+              <label for="speech-keyword">关键词 keyword（段落/情景模式）</label>
+              <input id="speech-keyword" placeholder="多个主题词用 | 分隔">
+            </div>
+            <button id="btn-speech-eval" class="btn btn-primary" type="button">开始评测</button>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>评测结果</h3>
+              <button id="btn-speech-to-feedback" class="btn btn-secondary btn-sm hidden" type="button">带着结果去生成点评</button>
+            </div>
+            <div id="speech-result-empty" class="empty">提交音频后在此查看评分与单词明细</div>
+            <div id="speech-result" class="hidden">
+              <div class="score-grid">
+                <div class="score-card"><span>SuggestedScore</span><strong id="score-suggested">--</strong></div>
+                <div class="score-card"><span>PronAccuracy</span><strong id="score-accuracy">--</strong></div>
+                <div class="score-card"><span>PronFluency</span><strong id="score-fluency">--</strong></div>
+                <div class="score-card"><span>PronCompletion</span><strong id="score-completion">--</strong></div>
+              </div>
+              <div id="speech-meta" class="hint"></div>
+              <h4>单词明细</h4>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Word</th><th>ReferenceWord</th><th>PronAccuracy</th><th>PronFluency</th><th>MatchTag</th><th>KeywordTag</th></tr>
+                  </thead>
+                  <tbody id="speech-words"></tbody>
+                </table>
+              </div>
+              <div id="speech-words-empty" class="empty hidden">该评测模式没有单词级明细</div>
+              <details class="raw">
+                <summary>查看完整评测 JSON</summary>
+                <pre id="speech-raw" class="code-block"></pre>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 大模型点评 -->
+      <section id="tab-feedback" class="tab-panel">
+        <div class="panel-heading">
+          <h2>大模型点评</h2>
+          <p>根据评测结果生成整体点评、纠错建议和练习建议，支持普通 JSON 与 SSE 流式输出。</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>点评输入</h3>
+            <div class="field-row">
+              <div class="field grow">
+                <label for="fb-ref-text">参考文本 ref_text</label>
+                <input id="fb-ref-text" placeholder="hello">
+              </div>
+              <div class="field">
+                <label for="fb-eval-mode">eval_mode</label>
+                <select id="fb-eval-mode">
+                  <option value="0">0 单词/单字</option>
+                  <option value="1" selected>1 句子</option>
+                  <option value="2">2 段落</option>
+                  <option value="3">3 自由说</option>
+                  <option value="4">4 单词音素纠错</option>
+                  <option value="5">5 情景评测</option>
+                  <option value="6">6 句子多分支</option>
+                  <option value="7">7 单词实时</option>
+                  <option value="8">8 拼音评测</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="fb-engine">引擎</label>
+                <select id="fb-engine">
+                  <option value="16k_en">16k_en</option>
+                  <option value="16k_zh">16k_zh</option>
+                </select>
+              </div>
+            </div>
+            <details class="raw" open>
+              <summary>评测结果 JSON（可编辑）</summary>
+              <textarea id="fb-result-json" class="code-input" rows="12" spellcheck="false"></textarea>
+            </details>
+            <p id="fb-source-hint" class="hint">可直接编辑示例 JSON，或先在“语音评测”页面生成结果再带入。</p>
+            <div class="btn-row">
+              <button id="btn-feedback" class="btn btn-primary" type="button">生成点评</button>
+              <button id="btn-feedback-stream" class="btn btn-secondary" type="button">流式生成点评</button>
+              <button id="btn-feedback-sample" class="btn btn-ghost" type="button">填入示例结果</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>点评结果</h3>
+            <div id="feedback-result-empty" class="empty">点击“生成点评”查看结构化点评，或点击“流式生成点评”查看实时输出</div>
+            <div id="feedback-result" class="hidden">
+              <div class="feedback-block">
+                <div class="label">整体点评</div>
+                <p id="feedback-comment" class="text-block"></p>
+              </div>
+              <div class="feedback-block">
+                <div class="label">纠错建议</div>
+                <div id="feedback-corrections"></div>
+              </div>
+              <div class="feedback-block">
+                <div class="label">练习建议</div>
+                <ul id="feedback-suggestions" class="suggestions"></ul>
+              </div>
+            </div>
+            <div id="feedback-stream-wrap" class="hidden">
+              <div id="feedback-reasoning-wrap" class="feedback-block hidden">
+                <div class="label">思考内容</div>
+                <pre id="feedback-reasoning" class="stream-box"></pre>
+              </div>
+              <div class="feedback-block">
+                <div class="label">回复内容</div>
+                <pre id="feedback-stream" class="stream-box"></pre>
+              </div>
+              <div id="feedback-stream-status" class="hint"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 句子生成 -->
+      <section id="tab-sentences" class="tab-panel">
+        <div class="panel-heading">
+          <h2>句子生成</h2>
+          <p>按主题、难度生成带 Fish Audio 语音标注的英文句子和中文翻译，生成结果会写入知识库。</p>
+        </div>
+        <div class="card">
+          <div class="field-row">
+            <div class="field grow">
+              <label for="gen-topic">主题</label>
+              <input id="gen-topic" value="daily life" placeholder="daily life">
+            </div>
+            <div class="field">
+              <label for="gen-difficulty">难度</label>
+              <select id="gen-difficulty">
+                <option value="low" selected>low（低）</option>
+                <option value="medium">medium（中）</option>
+                <option value="high">high（高）</option>
+              </select>
+            </div>
+            <div class="field narrow">
+              <label for="gen-count">数量</label>
+              <input id="gen-count" type="number" min="1" max="10" value="3">
+            </div>
+            <button id="btn-gen-sentences" class="btn btn-primary" type="button">生成句子</button>
+          </div>
+          <div class="standard-grid">
+            <div class="standard-card"><strong>low</strong><span>4-8 词 · 简单句 · 2-3 处标注</span></div>
+            <div class="standard-card"><strong>medium</strong><span>9-16 词 · 并列句/常见从句 · 3-4 处标注</span></div>
+            <div class="standard-card"><strong>high</strong><span>17-26 词 · 复合句 · 4-6 处标注</span></div>
+          </div>
+          <div id="gen-empty" class="empty">输入主题和数量后生成句子</div>
+          <div id="gen-result" class="sentence-list"></div>
+        </div>
+      </section>
+
+      <!-- 知识库检索 -->
+      <section id="tab-retrieve" class="tab-panel">
+        <div class="panel-heading">
+          <h2>知识库检索</h2>
+          <p>不调用大模型生成新句子，直接从知识库按主题、难度返回已有句子；可选用 query 做向量语义检索。</p>
+        </div>
+        <div class="card">
+          <div class="field-row">
+            <div class="field grow">
+              <label for="ret-topic">主题（可选）</label>
+              <input id="ret-topic" placeholder="daily life">
+            </div>
+            <div class="field">
+              <label for="ret-difficulty">难度（可选）</label>
+              <select id="ret-difficulty">
+                <option value="">不过滤</option>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+              </select>
+            </div>
+            <div class="field narrow">
+              <label for="ret-limit">数量</label>
+              <input id="ret-limit" type="number" min="1" max="20" value="5">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field grow">
+              <label for="ret-query">语义检索文本 query（可选）</label>
+              <input id="ret-query" placeholder="例如 opening the window；留空则随机返回库中句子">
+            </div>
+            <button id="btn-retrieve" class="btn btn-primary" type="button">检索句子</button>
+          </div>
+          <p class="hint">留空 query 时只读数据库，不调用模型；填写 query 时只调用 embedding 计算向量距离，不调用对话生成模型。</p>
+          <div id="ret-empty" class="empty">填写条件后点击“检索句子”</div>
+          <div id="ret-result" class="sentence-list"></div>
+        </div>
+      </section>
+
+      <!-- 文字转语音 -->
+      <section id="tab-tts" class="tab-panel">
+        <div class="panel-heading">
+          <h2>文字转语音</h2>
+          <p>使用 Fish Audio 将文本合成为语音，支持 mp3/wav/pcm/opus、语速、音量和服务端配置的音色。</p>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <h3>合成参数</h3>
+            <div class="field">
+              <label for="tts-text">合成文本（支持 Fish Audio 标注）</label>
+              <textarea id="tts-text" rows="7">[excited] Hello! Welcome to Fish Audio. [break] This is a test of &lt;emphasis&gt;emotion&lt;/emphasis&gt; and &lt;stress&gt;speed&lt;/stress&gt;.</textarea>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="tts-format">输出格式</label>
+                <select id="tts-format">
+                  <option value="mp3" selected>mp3</option>
+                  <option value="wav">wav</option>
+                  <option value="pcm">pcm</option>
+                  <option value="opus">opus</option>
+                </select>
+              </div>
+              <div class="field narrow">
+                <label for="tts-speed">语速</label>
+                <input id="tts-speed" type="number" min="0.5" max="2" step="0.1" value="1">
+              </div>
+              <div class="field narrow">
+                <label for="tts-volume">音量 dB</label>
+                <input id="tts-volume" type="number" step="1" value="0">
+              </div>
+            </div>
+            <div class="field">
+              <label for="tts-reference">reference_id（可选）</label>
+              <input id="tts-reference" placeholder="不填使用服务端默认音色">
+            </div>
+            <div class="btn-row">
+              <button id="btn-tts" class="btn btn-primary" type="button">合成语音</button>
+              <button id="btn-tts-stream" class="btn btn-secondary" type="button">流式合成</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>音频结果</h3>
+            <div id="tts-empty" class="empty">合成后在此播放或下载音频</div>
+            <div id="tts-result" class="hidden">
+              <audio id="tts-audio" controls class="audio-player"></audio>
+              <div id="tts-info" class="hint"></div>
+              <div class="btn-row">
+                <a id="tts-download" class="btn btn-secondary btn-sm" download>下载音频</a>
+                <button id="btn-tts-to-speech" class="btn btn-ghost btn-sm" type="button">用它测试语音评测</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 场景自由对话 -->
+      <section id="tab-conversation" class="tab-panel">
+        <div class="panel-heading">
+          <h2>场景自由对话</h2>
+          <p>选择预设场景，与 AI 进行多轮英文角色扮演；每轮自动判断任务是否完成并给出提示，对话保存在 Redis 中 24 小时。</p>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>预设场景</h3>
+            <button id="btn-load-scenarios" class="btn btn-ghost btn-sm" type="button">刷新场景</button>
+          </div>
+          <div id="scenario-list" class="scenario-grid">
+            <div class="empty">登录后加载预设场景</div>
+          </div>
+        </div>
+        <div class="conv-main-grid">
+          <div class="card conv-chat-card">
+            <div class="card-head">
+              <div>
+                <h3 id="conv-title">自由对话</h3>
+                <div id="conv-meta" class="hint">选择上方场景开始对话</div>
+              </div>
+              <div class="btn-row">
+                <button id="btn-refresh-conv" class="btn btn-ghost btn-sm" type="button">刷新详情</button>
+                <button id="btn-delete-conv" class="btn btn-danger btn-sm hidden" type="button">结束对话</button>
+              </div>
+            </div>
+            <div id="conv-task-panel" class="task-panel hidden">
+              <div class="task-head">
+                <span id="conv-task-status" class="badge badge-muted">进行中</span>
+                <span id="conv-task-progress" class="task-progress"></span>
+              </div>
+              <div class="task-row"><span class="task-label">待完成</span><ul id="conv-task-missing" class="task-missing"></ul></div>
+              <div id="conv-task-hint" class="task-hint"></div>
+            </div>
+            <div id="conv-messages" class="messages">
+              <div class="empty">尚未开始对话</div>
+            </div>
+            <div class="chat-input-row">
+              <textarea id="conv-input" rows="2" placeholder="输入英文消息..." disabled></textarea>
+              <button id="btn-send-conv" class="btn btn-primary" type="button" disabled>发送</button>
+            </div>
+          </div>
+          <div class="card conv-history-card">
+            <div class="card-head">
+              <h3>我的对话</h3>
+              <button id="btn-refresh-conv-list" class="btn btn-ghost btn-sm" type="button">刷新列表</button>
+            </div>
+            <div id="conv-list">
+              <div class="empty">暂无对话</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script src="/test-assets/test.js"></script>
+</body>
+</html>
