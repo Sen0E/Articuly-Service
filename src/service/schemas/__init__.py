@@ -12,14 +12,30 @@ from .speech import (
     TextMode,
     VoiceFormat,
 )
+from .feedback import (
+    CorrectionItem,
+    SpeechFeedbackRequest,
+    SpeechFeedbackResponse,
+)
+from .sentence import (
+    SentenceGenerateRequest,
+    SentenceGenerateResponse,
+    SentenceOut,
+)
 
 __all__ = [
+    "CorrectionItem",
     "EvaluationMode",
     "LoginRequest",
     "RefreshRequest",
     "RegisterRequest",
     "SendCodeRequest",
+    "SentenceGenerateRequest",
+    "SentenceGenerateResponse",
+    "SentenceOut",
     "SpeechEvaluationResponse",
+    "SpeechFeedbackRequest",
+    "SpeechFeedbackResponse",
     "TextMode",
     "TokenResponse",
     "UserOut",

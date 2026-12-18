@@ -26,6 +26,41 @@ SOE_SECRET_ID = os.environ.get("SOE_SECRET_ID", "")
 SOE_SECRET_KEY = os.environ.get("SOE_SECRET_KEY", "")
 SOE_TIMEOUT_SECONDS = int(os.environ.get("SOE_TIMEOUT_SECONDS", "60"))
 
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.siliconflow.cn/v1")
+LLM_API_KEY = os.environ.get("LLM_API_KEY") or os.environ.get(
+    "SILICONFLOW_API_KEY", ""
+)
+LLM_MODEL = os.environ.get("LLM_MODEL", "deepseek-ai/DeepSeek-V3.2")
+LLM_TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0.7"))
+LLM_MAX_TOKENS = int(os.environ.get("LLM_MAX_TOKENS", "1024"))
+LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "60"))
+LLM_ENABLE_THINKING = os.environ.get(
+    "LLM_ENABLE_THINKING", "false"
+).strip().lower() in {"1", "true", "yes", "on"}
+LLM_THINKING_BUDGET = int(os.environ.get("LLM_THINKING_BUDGET", "1024"))
+
+LLM_SENTENCE_TEMPERATURE = float(
+    os.environ.get("LLM_SENTENCE_TEMPERATURE", "0.9")
+)
+LLM_SENTENCE_TOP_P = float(os.environ.get("LLM_SENTENCE_TOP_P", "0.9"))
+LLM_SENTENCE_PRESENCE_PENALTY = float(
+    os.environ.get("LLM_SENTENCE_PRESENCE_PENALTY", "0.5")
+)
+LLM_SENTENCE_FREQUENCY_PENALTY = float(
+    os.environ.get("LLM_SENTENCE_FREQUENCY_PENALTY", "0.5")
+)
+LLM_SENTENCE_MAX_TOKENS = int(
+    os.environ.get("LLM_SENTENCE_MAX_TOKENS", "2048")
+)
+LLM_SENTENCE_TIMEOUT_SECONDS = float(
+    os.environ.get("LLM_SENTENCE_TIMEOUT_SECONDS", "60")
+)
+LLM_EMBEDDING_MODEL = os.environ.get("LLM_EMBEDDING_MODEL", "BAAI/bge-m3")
+LLM_EMBEDDING_DIMENSION = int(
+    os.environ.get("LLM_EMBEDDING_DIMENSION", "1024")
+)
+DEDUP_THRESHOLD = float(os.environ.get("DEDUP_THRESHOLD", "0.08"))
+
 
 def get_jwt_secret() -> str:
     secret = os.environ.get("JWT_SECRET_KEY")
